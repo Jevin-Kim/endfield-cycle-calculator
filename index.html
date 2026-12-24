@@ -561,28 +561,31 @@ function slotValue(id, key) {
 // ===== 장비 프리셋 =====
 // 타입 프리셋은 장비 타입(없음/단일/세트)만 일괄 변경하고 단조 레벨은 유지한다.
 // 단조 프리셋(lv0/lv3)은 단조 레벨만 일괄 변경하고 타입은 유지한다.
+// 어느 프리셋이든 무기는 바꾸지 않는다. 키는 SLOTS의 id와 같다.
 const PRESETS = {
-  'none':        ['none','none','none','none'],
-  '3set-top':    ['none','set','set','set'],
-  '3set-glove':  ['set','none','set','set'],
-  '3set-part1':  ['set','set','none','set'],
-  'full-set':    ['set','set','set','set'],
-  'full-single': ['single','single','single','single'],
+  'none':        { top: 'none',   glove: 'none',   part1: 'none',   part2: 'none' },
+  '3set-top':    { top: 'none',   glove: 'set',    part1: 'set',    part2: 'set' },
+  '3set-glove':  { top: 'set',    glove: 'none',   part1: 'set',    part2: 'set' },
+  '3set-part1':  { top: 'set',    glove: 'set',    part1: 'none',   part2: 'set' },
+  'full-set':    { top: 'set',    glove: 'set',    part1: 'set',    part2: 'set' },
+  'full-single': { top: 'single', glove: 'single', part1: 'single', part2: 'single' },
 };
 
 function applyPreset(name) {
   if (name === 'lv0' || name === 'lv3') {
     const lv = name === 'lv0' ? '0' : '3';
-    SLOTS.forEach(s => { document.getElementById(s.id + 'Level').value = lv; });
+    for (const s of SLOTS) {
+      if (s.key !== 'weapon') document.getElementById(s.id + 'Level').value = lv;
+    }
     recalc();
     return;
   }
   const p = PRESETS[name];
   if (!p) return;
-  SLOTS.forEach((s, i) => {
-    document.getElementById(s.id + 'Type').value = p[i];
-    document.getElementById(s.id + 'Level').disabled = (p[i] === 'none');
-  });
+  for (const [id, type] of Object.entries(p)) {
+    document.getElementById(id + 'Type').value = type;
+    document.getElementById(id + 'Level').disabled = (type === 'none');
+  }
   recalc();
 }
 
@@ -720,7 +723,6 @@ function loadOpPreset(name) {
   document.getElementById('coefY').value = p.coefY;
   // 추가 항 복원
   document.getElementById('customTerms').innerHTML = '';
-  termCounter = 0;
   for (const t of (p.terms || [])) {
     addTerm();
     const rows = document.querySelectorAll('#customTerms .term-row');
@@ -744,12 +746,13 @@ function deleteOpPreset() {
 }
 
 // ===== 커스텀 수식 항 =====
-let termCounter = 0;
 const TERM_NAMES = 'wxyz';
 
 function addTerm() {
-  if (termCounter >= TERM_NAMES.length) return;
-  const name = TERM_NAMES[termCounter++];
+  // 쓰지 않는 이름 중 첫 번째를 사용 (지운 이름도 다시 쓸 수 있음)
+  const used = getCustomTerms().map(t => t.name);
+  const name = [...TERM_NAMES].find(n => !used.includes(n));
+  if (!name) return;
   const div = document.createElement('div');
   div.className = 'term-row';
   div.id = 'term-' + name;
@@ -763,6 +766,8 @@ function addTerm() {
   div.querySelector('.term-coef').addEventListener('input', recalc);
   div.querySelector('.term-del').addEventListener('click', () => {
     div.remove();
+    delete mode1TermCounts[name];
+    delete mode2TermCounts[name];
     recalc();
   });
   recalc();
@@ -878,22 +883,13 @@ function getEquipSummary() {
 }
 
 function saveNote() {
-  const Heff = getHEff();
-  const weapon = slotValue('weapon', 'weapon');
-  let gPct = weapon + num('other1');
-  for (const s of SLOTS) gPct += slotValue(s.id, s.key);
-  const G = gPct / 100;
-  const Y = getY1();
-  const cB = num('coefB');
-  const cY = num('coefY');
-  let rhs = cY * Y;
-  for (const t of getCustomTerms()) rhs += t.coef * (mode1TermCounts[t.name] || 0);
-  const B = Math.max(0, (Heff / (1 + G) - rhs) / cB);
+  if (num('coefB') <= 0) return; // 계산할 수 없는 상태 (화면에 안내가 표시됨)
+  const { gPct, Y, B } = calcMode1(getHEff());
   const name = document.getElementById('opName').value.trim() || '이름 없음';
   notes.push({
     name: name,
     equip: getEquipSummary(),
-    weapon: weapon,
+    weapon: slotValue('weapon', 'weapon'),
     other: num('other1'),
     y: Y,
     gPct: gPct,
@@ -958,24 +954,29 @@ function recalc() {
   recalcMode2(Heff);
 }
 
-function recalcMode1(Heff) {
+// 모드 1 계산: 화면 표시와 기록 노트가 함께 쓴다 (계산식은 여기만 고치면 됨)
+// H/(1+G) ≤ cB·B + cY·Y + Σ(추가항)  →  B ≥ (H/(1+G) − cY·Y − Σ) / cB
+function calcMode1(Heff) {
   let gPct = num('other1');
-  for (const s of SLOTS) {
-    const v = slotValue(s.id, s.key);
-    gPct += v;
-    document.getElementById(s.id + 'Val').textContent = '+' + v.toFixed(2) + '%';
-  }
+  for (const s of SLOTS) gPct += slotValue(s.id, s.key); // 무기도 SLOTS에 들어 있음
   const G = gPct / 100;
+  const Y = getY1();
+  const cB = num('coefB');
+  let rhs = num('coefY') * Y;
+  for (const t of getCustomTerms()) rhs += t.coef * (mode1TermCounts[t.name] || 0);
+  const B = cB > 0 ? Math.max(0, (Heff / (1 + G) - rhs) / cB) : 0;
+  return { gPct, G, Y, cB, B };
+}
+
+function recalcMode1(Heff) {
+  for (const s of SLOTS) {
+    document.getElementById(s.id + 'Val').textContent = '+' + slotValue(s.id, s.key).toFixed(2) + '%';
+  }
+  const { gPct, G, cB, B } = calcMode1(Heff);
   document.getElementById('gPctView').textContent = gPct.toFixed(2) + '%';
   document.getElementById('gDivView').textContent = (1 + G).toFixed(4);
   document.getElementById('formulaView').innerHTML = getFormulaHTML();
 
-  // H/(1+G) ≤ cB·B + cY·Y + Σ(추가항)  →  B ≥ (H/(1+G) − cY·Y − Σ) / cB
-  const cB = num('coefB');
-  const cY = num('coefY');
-  let rhs = cY * getY1();
-  for (const t of getCustomTerms()) rhs += t.coef * (mode1TermCounts[t.name] || 0);
-  const B = cB > 0 ? Math.max(0, (Heff / (1 + G) - rhs) / cB) : 0;
   const big = document.getElementById('bResult');
   const detail = document.getElementById('bDetail');
   if (cB <= 0) {
@@ -1149,6 +1150,13 @@ document.getElementById('opPresetSelect').addEventListener('change', function() 
 updateOpPresetList();
 recalc();
 recalcMode3();
+
+// 자동 점검: 주소 끝에 ?check 가 있을 때만 check.js를 실행한다 (점검.html 참고)
+if (location.search === '?check') {
+  const s = document.createElement('script');
+  s.src = 'check.js';
+  document.body.appendChild(s);
+}
 </script>
 </body>
 </html>
