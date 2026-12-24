@@ -173,6 +173,7 @@
   <div class="tabs">
     <button id="tab1" class="active">모드 1: 필요 배틀스킬 횟수</button>
     <button id="tab2">모드 2: 필요 효율 &amp; 장비 조합</button>
+    <button id="tab3">모드 3: 궁충값 → 장비 조합</button>
   </div>
 
   <!-- 모드 1: Y, G를 알 때 최소 B -->
@@ -331,6 +332,87 @@
       </table>
       <div style="text-align:center; margin-top:10px">
         <button class="btn hidden" id="showAllBtn">모두 보기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모드 3: 필요 궁충값을 직접 입력해서 장비 조합 검색 -->
+  <div id="mode3" class="hidden">
+    <div class="card">
+      <h2>필요 궁충값 입력</h2>
+      <div class="row">
+        <div class="field">
+          <label for="reqInput">필요한 추가 궁극기 효율 (%)</label>
+          <input type="number" id="reqInput" min="0" step="any" value="0" />
+        </div>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <div class="field">
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer">
+            <input type="checkbox" id="weapon3Include" style="width:auto" />
+            궁극기 효율 무기를 검색에 포함할까요?
+          </label>
+          <div class="hint">궁극기 효율 옵션이 붙은 무기는 가챠 아이템이라 없을 수도 있습니다.</div>
+        </div>
+      </div>
+      <div class="row hidden" id="weapon3Options" style="margin-top:8px">
+        <div class="field">
+          <label>무기 등급 그룹</label>
+          <div style="display:flex; gap:12px; margin-top:4px">
+            <label style="display:flex; align-items:center; gap:4px; cursor:pointer"><input type="checkbox" id="w3GradeDa" checked style="width:auto" /> 대</label>
+            <label style="display:flex; align-items:center; gap:4px; cursor:pointer"><input type="checkbox" id="w3GradeJung" checked style="width:auto" /> 중</label>
+            <label style="display:flex; align-items:center; gap:4px; cursor:pointer"><input type="checkbox" id="w3GradeSo" checked style="width:auto" /> 소</label>
+          </div>
+        </div>
+        <div class="field">
+          <label for="w3LvMin">식각 레벨 최소</label>
+          <select id="w3LvMin">
+            <option value="0">Lv.1 (기본)</option>
+            <option value="1">Lv.2 (돌파)</option>
+            <option value="2">Lv.3 (돌파 한계)</option>
+            <option value="3" selected>Lv.4 (식각 +1)</option>
+            <option value="4">Lv.5 (식각 +2)</option>
+            <option value="5">Lv.6 (식각 +3)</option>
+            <option value="6">Lv.7 (식각 +4)</option>
+            <option value="7">Lv.8 (식각 +5)</option>
+            <option value="8">Lv.9 (식각 +6)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="w3LvMax">식각 레벨 최대</label>
+          <select id="w3LvMax">
+            <option value="0">Lv.1 (기본)</option>
+            <option value="1">Lv.2 (돌파)</option>
+            <option value="2">Lv.3 (돌파 한계)</option>
+            <option value="3">Lv.4 (식각 +1)</option>
+            <option value="4">Lv.5 (식각 +2)</option>
+            <option value="5">Lv.6 (식각 +3)</option>
+            <option value="6">Lv.7 (식각 +4)</option>
+            <option value="7">Lv.8 (식각 +5)</option>
+            <option value="8" selected>Lv.9 (식각 +6)</option>
+          </select>
+        </div>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <div class="field">
+          <label for="other3">기타 효율 (%)</label>
+          <input type="number" id="other3" min="0" step="any" value="0" />
+        </div>
+      </div>
+      <div class="hint">기타 효율은 입력하지 않으면 0으로 처리됩니다.</div>
+    </div>
+
+    <div class="card" id="combo3Card">
+      <h2>조건을 만족하는 장비 조합 <span id="combo3Count" class="hint"></span></h2>
+      <div class="hint" id="combo3Note"></div>
+      <table>
+        <thead>
+          <tr><th>무기</th><th>상의</th><th>장갑</th><th>부품1</th><th>부품2</th><th>총 효율</th><th>초과</th></tr>
+        </thead>
+        <tbody id="combo3Body"></tbody>
+      </table>
+      <div style="text-align:center; margin-top:10px">
+        <button class="btn hidden" id="showAll3Btn">모두 보기</button>
       </div>
     </div>
   </div>
@@ -539,14 +621,15 @@ function comboComparator(a, b) {
 }
 
 // 무기 선택지 목록: 사용자가 선택한 등급/레벨 범위 내에서 생성
-function weaponOptions() {
+// prefix: 모드 2는 'w', 모드 3는 'w3' (요소 id 앞부분)
+function weaponOptions(prefix) {
   const opts = [{ short: '없음', value: 0 }];
   const grades = [];
-  if (document.getElementById('wGradeDa').checked) grades.push('대');
-  if (document.getElementById('wGradeJung').checked) grades.push('중');
-  if (document.getElementById('wGradeSo').checked) grades.push('소');
-  const lvMin = +document.getElementById('wLvMin').value;
-  const lvMax = +document.getElementById('wLvMax').value;
+  if (document.getElementById(prefix + 'GradeDa').checked) grades.push('대');
+  if (document.getElementById(prefix + 'GradeJung').checked) grades.push('중');
+  if (document.getElementById(prefix + 'GradeSo').checked) grades.push('소');
+  const lvMin = +document.getElementById(prefix + 'LvMin').value;
+  const lvMax = +document.getElementById(prefix + 'LvMax').value;
   for (const grade of grades) {
     for (let lv = lvMin; lv <= lvMax; lv++) {
       opts.push({ short: `${grade} Lv.${lv + 1}`, value: WEAPON_DATA[grade][lv] });
@@ -555,11 +638,10 @@ function weaponOptions() {
   return opts;
 }
 
-function findCombos(reqPct, other, includeWeapon) {
+function findCombos(reqPct, other, weapons) {
   const tops = slotOptions('top');
   const gloves = slotOptions('glove');
   const parts = slotOptions('part');
-  const weapons = includeWeapon ? weaponOptions() : [{ short: '없음', value: 0 }];
   const out = [];
   for (const w of weapons) {
     for (const t of tops) {
@@ -952,23 +1034,44 @@ function recalcMode2(Heff) {
     detail.textContent = cycleDesc + ' = ' + cycle.toFixed(2) + ' → G ≥ ' + Gmin.toFixed(4);
   }
 
-  lastCombos = findCombos(reqPct, other, includeWeapon);
+  const weapons = includeWeapon ? weaponOptions('w') : [{ short: '없음', value: 0 }];
+  lastCombos = findCombos(reqPct, other, weapons);
   countView.textContent = '(' + lastCombos.length + '개)';
   note.textContent = includeWeapon
     ? '기타 ' + other.toFixed(2) + '% 포함 기준 · 정렬: 무기 효율 최대 → 효율 장비 최소 개수 → 슬롯(상의>장갑>부품) → 세트 우선 → 초과분 최소'
     : '무기 미포함 · 기타 ' + other.toFixed(2) + '% 포함 기준 · 정렬: 효율 장비 최소 개수 → 슬롯(상의>장갑>부품) → 세트 우선 → 초과분 최소';
-  renderCombos();
+  renderCombos(lastCombos, showAll, 'comboBody', 'showAllBtn');
 }
 
-function renderCombos() {
-  const body = document.getElementById('comboBody');
-  const btn = document.getElementById('showAllBtn');
+// ===== 모드 3: 필요 궁충값 직접 입력 → 장비 조합 검색 =====
+let showAll3 = false;
+let lastCombos3 = [];
+
+function recalcMode3() {
+  const reqPct = Math.max(0, num('reqInput'));
+  const other = num('other3');
+  const includeWeapon = document.getElementById('weapon3Include').checked;
+  const countView = document.getElementById('combo3Count');
+  const note = document.getElementById('combo3Note');
+  const weapons = includeWeapon ? weaponOptions('w3') : [{ short: '없음', value: 0 }];
+  lastCombos3 = findCombos(reqPct, other, weapons);
+  countView.textContent = '(' + lastCombos3.length + '개)';
+  note.textContent = includeWeapon
+    ? '기타 ' + other.toFixed(2) + '% 포함 기준 · 정렬: 무기 효율 최대 → 효율 장비 최소 개수 → 슬롯(상의>장갑>부품) → 세트 우선 → 초과분 최소'
+    : '무기 미포함 · 기타 ' + other.toFixed(2) + '% 포함 기준 · 정렬: 효율 장비 최소 개수 → 슬롯(상의>장갑>부품) → 세트 우선 → 초과분 최소';
+  renderCombos(lastCombos3, showAll3, 'combo3Body', 'showAll3Btn');
+}
+
+function renderCombos(combos, showAllFlag, bodyId, btnId) {
+  const body = document.getElementById(bodyId);
+  const btn = document.getElementById(btnId);
   body.innerHTML = '';
-  if (lastCombos.length === 0) {
+  if (combos.length === 0) {
     body.innerHTML = '<tr><td colspan="7">조건을 만족하는 조합이 없습니다</td></tr>';
+    btn.classList.add('hidden');
     return;
   }
-  const list = showAll ? lastCombos : lastCombos.slice(0, TOP_N);
+  const list = showAllFlag ? combos : combos.slice(0, TOP_N);
   for (const c of list) {
     const tr = document.createElement('tr');
     tr.innerHTML =
@@ -981,9 +1084,9 @@ function renderCombos() {
       '<td>+' + c.excess.toFixed(2) + '</td>';
     body.appendChild(tr);
   }
-  if (lastCombos.length > TOP_N) {
+  if (combos.length > TOP_N) {
     btn.classList.remove('hidden');
-    btn.textContent = showAll ? '상위 ' + TOP_N + '개만 보기' : '모두 보기 (' + lastCombos.length + '개)';
+    btn.textContent = showAllFlag ? '상위 ' + TOP_N + '개만 보기' : '모두 보기 (' + combos.length + '개)';
   } else {
     btn.classList.add('hidden');
   }
@@ -993,8 +1096,10 @@ function renderCombos() {
 function switchTab(mode) {
   document.getElementById('tab1').classList.toggle('active', mode === 1);
   document.getElementById('tab2').classList.toggle('active', mode === 2);
+  document.getElementById('tab3').classList.toggle('active', mode === 3);
   document.getElementById('mode1').classList.toggle('hidden', mode !== 1);
   document.getElementById('mode2').classList.toggle('hidden', mode !== 2);
+  document.getElementById('mode3').classList.toggle('hidden', mode !== 3);
 }
 
 // ===== 초기화 =====
@@ -1003,7 +1108,9 @@ getY1 = makeStepper('y1Up', 'y1Down', 'y1Val');
 getY2 = makeStepper('y2Up', 'y2Down', 'y2Val');
 document.getElementById('tab1').addEventListener('click', () => switchTab(1));
 document.getElementById('tab2').addEventListener('click', () => switchTab(2));
-document.getElementById('showAllBtn').addEventListener('click', () => { showAll = !showAll; renderCombos(); });
+document.getElementById('tab3').addEventListener('click', () => switchTab(3));
+document.getElementById('showAllBtn').addEventListener('click', () => { showAll = !showAll; renderCombos(lastCombos, showAll, 'comboBody', 'showAllBtn'); });
+document.getElementById('showAll3Btn').addEventListener('click', () => { showAll3 = !showAll3; renderCombos(lastCombos3, showAll3, 'combo3Body', 'showAll3Btn'); });
 document.querySelectorAll('.preset').forEach(btn => {
   btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
 });
@@ -1023,6 +1130,16 @@ for (const id of ['wGradeDa', 'wGradeJung', 'wGradeSo']) {
 for (const id of ['wLvMin', 'wLvMax']) {
   document.getElementById(id).addEventListener('change', recalc);
 }
+for (const id of ['reqInput', 'other3']) {
+  document.getElementById(id).addEventListener('input', recalcMode3);
+}
+document.getElementById('weapon3Include').addEventListener('change', () => {
+  document.getElementById('weapon3Options').classList.toggle('hidden', !document.getElementById('weapon3Include').checked);
+  recalcMode3();
+});
+for (const id of ['w3GradeDa', 'w3GradeJung', 'w3GradeSo', 'w3LvMin', 'w3LvMax']) {
+  document.getElementById(id).addEventListener('change', recalcMode3);
+}
 document.getElementById('addTermBtn').addEventListener('click', addTerm);
 document.getElementById('saveOpBtn').addEventListener('click', saveOpPreset);
 document.getElementById('deleteOpBtn').addEventListener('click', deleteOpPreset);
@@ -1031,6 +1148,7 @@ document.getElementById('opPresetSelect').addEventListener('change', function() 
 });
 updateOpPresetList();
 recalc();
+recalcMode3();
 </script>
 </body>
 </html>
