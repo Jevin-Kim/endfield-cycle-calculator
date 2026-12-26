@@ -138,6 +138,7 @@
   .stat b { text-align: right; }
   /* 모드 0 */
   .step-count { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+  .step-total { min-width: 2ch; text-align: center; }
   .unsure { color: #ffa657; }
   #dataError { border-color: #ff7b72; color: #ff7b72; white-space: pre-line; }
   .slot input[type=number] { margin-top: 4px; }
@@ -454,7 +455,7 @@ function operatorProblems(name, op) {
   for (const e of effects) {
     const values = ['최대', ...EFFECT_VALUES];
     checkKeys(e, ['이름', '발동', '설명', ...values, ...POTENTIAL_KEYS]);
-    checkNumbers(e, values);
+    checkNumbers(e, e.최대 === NO_LIMIT ? EFFECT_VALUES : values);
     checkPotentials(e, values);
     if (!e.이름) bad('특수효과의 이름이 빠졌습니다');
     if (!['배틀스킬', '연계스킬'].includes(e.발동)) bad("특수효과의 발동은 '배틀스킬' 또는 '연계스킬'이어야 합니다");
@@ -510,6 +511,7 @@ function showDataError(lines) {
 }
 
 const TERM_NAMES = 'wxyz'; // 추가 회복 항의 이름
+const NO_LIMIT = '제한없음'; // 특수효과의 최대에 숫자 대신 적는 말
 const EFFECT_VALUES = ['스킬게이지반환', '스킬게이지추가소모', '궁극기회복'];
 const ELEMENTS = ['물리', '열기', '냉기', '전기', '자연'];
 const MAX_POTENTIAL = 5;
@@ -543,7 +545,7 @@ for (const name of OPERATOR_FILES) {
     ...(e.궁극기회복 !== undefined && { coef: e.궁극기회복 }),
     ...(e.스킬게이지반환 !== undefined && { refund: e.스킬게이지반환 }),
     ...(e.스킬게이지추가소모 !== undefined && { cost: e.스킬게이지추가소모 }),
-    ...(e.최대 !== undefined && { max: e.최대 }),
+    ...(e.최대 !== undefined && { max: e.최대 === NO_LIMIT ? Infinity : e.최대 }),
   });
   BUILTIN_PRESETS[name] = {
     h: calc.궁극기게이지,
@@ -1262,7 +1264,15 @@ function renderCycle(ops) {
       if (t.max > 1) { // 여러 번 겹치는 효과는 개수를 고른다
         const group = make('span', 'step-count');
         group.append(make('span', 'hint', t.label));
-        for (let n = 0; n <= t.max; n++) {
+        if (t.max === Infinity) {
+          const n = countTerm(s, t);
+          const less = makeButton('−', { action: t.name + '-' }, setCount(Math.max(0, n - 1)), 'btn step-btn');
+          const more = makeButton('+', { action: t.name + '+' }, setCount(n + 1), 'btn step-btn');
+          less.disabled = n === 0;
+          less.setAttribute('aria-label', `${t.label} 줄이기`);
+          more.setAttribute('aria-label', `${t.label} 늘리기`);
+          group.append(less, make('span', 'step-total', n), more);
+        } else for (let n = 0; n <= t.max; n++) {
           const b = makeButton(n, { action: t.name + n }, setCount(n), 'btn step-btn');
           b.setAttribute('aria-pressed', countTerm(s, t) === n);
           b.setAttribute('aria-label', `${t.label} ${n}개`);

@@ -78,6 +78,12 @@
     same(first({ 궁극기게이지: 100, 특수효과: [{ 이름: '나', 발동: '배틀스킬' }] }),
       '특수효과에는 스킬게이지반환, 스킬게이지추가소모, 궁극기회복 중 하나가 있어야 합니다');
   });
+  test('데이터: 최대에는 숫자나 제한없음만 적을 수 있다', () => {
+    const limit = 최대 => operatorProblems('가', { 계산: { 궁극기게이지: 100, 특수효과: [{ 이름: '나', 발동: '배틀스킬', 최대, 궁극기회복: 4 }] } }).length;
+    same(limit('제한없음'), 0);
+    same(limit(3), 0);
+    same(limit('무제한'), 1);
+  });
   test('데이터: 팀효과에 잘못 적은 속성을 알려준다', () => {
     const team = 속성 => operatorProblems('가', { 계산: { 궁극기게이지: 100, 팀효과: [{ 이름: '나', 속성, 스킬게이지반환: 10 }] } }).join();
     same(team(['전기']), '');
@@ -205,7 +211,7 @@
     if (level) potential(0, level);
   };
   test('모드 0: 결은 구속된 적을 맞히면 스킬게이지를 반환한다', () => {
-    withBase('결');
+    withBase('결(지혜)');
     use(0, 'battle');
     stepButton(0, 'w').click();
     same(need(1), '2097.80%'); // 100 / 4.55
@@ -248,6 +254,17 @@
     potential(0, 1);
     same(need(0), '455.56%'); // 100 / 18
   });
+  test('모드 0: 아비웨나의 회수 적중은 개수 제한 없이 올리고 내린다', () => {
+    withBase('아비웨나');
+    use(0, 'battle');
+    same(stepButton(0, 'w-').disabled, true);
+    for (let i = 0; i < 12; i++) stepButton(0, 'w+').click();
+    same(need(0), '83.49%'); // 100 / (6.5 + 48)
+    stepButton(0, 'w-').click();
+    same(need(0), '98.02%'); // 100 / (6.5 + 44)
+    loadTeam(); // 저장한 개수를 그대로 불러온다
+    same(need(0), '98.02%');
+  });
   test('모드 0: 리노는 스킬게이지 25를 쓰고, 연계스킬로 20을 회복한다', () => {
     withBase('리노');
     use(0, 'battle', 'combo');
@@ -268,7 +285,7 @@
     same(need(1), '669.23%');
   });
   test('모드 0: 확인이 필요한 값이 있으면 알려준다', () => {
-    pick(0, '아비웨나');
+    pick(0, '미미노');
     same(text('skillButtons').includes('확인 필요:'), true);
     pick(0, '탕탕');
     same(text('skillButtons').includes('확인 필요:'), false);
@@ -411,7 +428,7 @@
   });
   const documented = () => [...el('opInfoSelect').options].map(o => o.value);
   test('오퍼레이터 정보: 스킬 4개, 재능, 잠재능력 5단계가 모두 나온다', () => {
-    same(documented().join(), '결,관리자,로시,리노,명하,미미노,사,스노우샤인,아델리아,아비웨나,아케쿠리,탕탕');
+    same(documented().join(), '결(지혜),관리자,로시,리노,명하,미미노,사,스노우샤인,아델리아,아비웨나,아케쿠리,탕탕');
     for (const name of documented()) {
       choose('opInfoSelect', name);
       const shown = text('opInfo');
