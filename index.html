@@ -129,7 +129,15 @@
     border: 1px solid var(--border); border-radius: 8px;
     padding: 8px 10px; font-size: 1rem; width: 100%;
   }
+  /* 오퍼레이터 정보 */
+  .op-tags { margin: -8px 0 10px; }
+  .op-text { margin: 0 0 6px; font-size: 0.9rem; }
+  .op-stage { margin: 10px 0 2px; color: var(--accent); font-size: 0.85rem; font-weight: 600; }
+  .stat { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--border); font-size: 0.88rem; }
+  .stat span { color: var(--muted); }
+  .stat b { text-align: right; }
   /* 모드 0 */
+  .step-count { display: flex; align-items: center; gap: 4px; }
   #dataError { border-color: #ff7b72; color: #ff7b72; white-space: pre-line; }
   .slot input[type=number] { margin-top: 4px; }
   .btn:disabled { opacity: 0.4; cursor: default; }
@@ -156,6 +164,7 @@
   <div class="tabs">
     <button id="tab0" class="active">모드 0<br>팀 &amp; 딜사이클</button>
     <button id="tabGear">모드 1<br>장비 추천</button>
+    <button id="tabOps">오퍼레이터 정보</button>
     <button id="tabList">장비 목록</button>
     <button id="tab5">모드 5 (임시)<br>배틀스킬 횟수</button>
   </div>
@@ -301,6 +310,20 @@
     </div>
   </div>
 
+  <!-- 오퍼레이터 정보 -->
+  <div id="modeOps" class="hidden">
+    <div class="card">
+      <h2>오퍼레이터 정보</h2>
+      <div class="row">
+        <div class="field"><label for="opInfoSelect">오퍼레이터</label><select id="opInfoSelect"></select></div>
+        <div class="field"><label for="opInfoLevel">스킬 레벨</label><select id="opInfoLevel"></select></div>
+      </div>
+      <div class="hint" id="opInfoTags"></div>
+      <div class="hint">출처: 나무위키 (CC BY-NC-SA 2.0 KR)</div>
+    </div>
+    <div id="opInfo"></div>
+  </div>
+
   <!-- 장비 목록 -->
   <div id="modeList" class="hidden">
     <div class="card">
@@ -383,36 +406,74 @@
 </div>
 
 <script src="data/operators.js"></script>
+<script>
+  // 오퍼레이터 파일을 목록 순서대로 읽는다. 한 파일이 잘못되어도 나머지는 그대로 쓴다.
+  if (typeof OPERATOR_FILES !== 'undefined') {
+    for (const name of OPERATOR_FILES) document.write(`<script src="data/operators/${encodeURIComponent(name)}.js"><\/script>`);
+  }
+</script>
 <script src="data/equipment.js"></script>
 <script src="data/gear.js"></script>
 <script>
 /* 오퍼레이터와 장비 수치는 data 폴더의 파일에 있습니다. */
 
 // 데이터 파일의 실수를 찾아 사람이 읽을 수 있는 문장으로 돌려준다
-function dataProblems(operators) {
+function operatorProblems(name, op) {
+  if (!op) return ["파일을 읽지 못했습니다. 최근에 고친 곳의 쉼표(,), 따옴표('), 괄호와 첫 줄의 이름을 확인하세요"];
   const problems = [];
-  for (const [name, op] of Object.entries(operators)) {
-    const bad = msg => problems.push(`${name}: ${msg}`);
-    const checkKeys = (obj, known) => {
-      for (const k of Object.keys(obj)) if (!known.includes(k)) bad(`${k}은(는) 없는 항목입니다`);
-    };
-    const checkNumber = (obj, key, required) => {
-      if (obj[key] === undefined) { if (required) bad(`${key} 값이 빠졌습니다`); return; }
-      if (!Number.isFinite(obj[key]) || obj[key] < 0) bad(`${key} 값은 따옴표 없는 0 이상의 숫자여야 합니다`);
-    };
-    checkKeys(op, ['궁극기게이지', '연계회복', '배틀소모', '추가회복']);
-    checkNumber(op, '궁극기게이지', true);
-    checkNumber(op, '연계회복');
-    checkNumber(op, '배틀소모');
-    const terms = op.추가회복 ?? [];
-    if (!Array.isArray(terms)) { bad('추가회복은 [ ] 안에 적어야 합니다'); continue; }
-    if (terms.length > TERM_NAMES.length) bad(`추가회복은 ${TERM_NAMES.length}개까지만 넣을 수 있습니다`);
-    for (const t of terms) {
-      checkKeys(t, ['회복량', '발동', '설명']);
-      checkNumber(t, '회복량', true);
-      if (!['배틀스킬', '연계스킬'].includes(t.발동)) bad("추가회복의 발동은 '배틀스킬' 또는 '연계스킬'이어야 합니다");
+  const bad = msg => problems.push(msg);
+  const checkKeys = (obj, known) => {
+    for (const k of Object.keys(obj)) if (!known.includes(k)) bad(`${k}은(는) 없는 항목입니다`);
+  };
+  const checkNumbers = (obj, keys) => {
+    for (const k of keys) {
+      if (obj[k] !== undefined && (!Number.isFinite(obj[k]) || obj[k] < 0)) bad(`${k} 값은 따옴표 없는 0 이상의 숫자여야 합니다`);
+    }
+  };
+  // 잠재1 ~ 잠재5 안에 적은 값
+  const checkPotentials = (obj, keys) => {
+    for (const k of POTENTIAL_KEYS) {
+      if (obj[k] === undefined) continue;
+      checkKeys(obj[k], keys);
+      checkNumbers(obj[k], keys);
+    }
+  };
+  const isTexts = v => Array.isArray(v) && v.length > 0 && v.every(t => typeof t === 'string');
+
+  checkKeys(op, ['정보', '계산', ...SKILL_SECTIONS.map(([key]) => key), '재능', '잠재능력']);
+  if (!op.계산) { bad('계산 항목이 빠졌습니다'); return problems; }
+  checkKeys(op.계산, ['궁극기게이지', '연계회복', '배틀소모', '특수효과', ...POTENTIAL_KEYS]);
+  if (op.계산.궁극기게이지 === undefined) bad('궁극기게이지 값이 빠졌습니다');
+  checkNumbers(op.계산, ['궁극기게이지', '연계회복', '배틀소모']);
+  checkPotentials(op.계산, ['궁극기게이지감소']);
+
+  const effects = op.계산.특수효과 ?? [];
+  if (!Array.isArray(effects)) { bad('특수효과는 [ ] 안에 적어야 합니다'); return problems; }
+  if (effects.length > TERM_NAMES.length) bad(`특수효과는 ${TERM_NAMES.length}개까지만 넣을 수 있습니다`);
+  for (const e of effects) {
+    const values = ['최대', '스킬게이지반환', '궁극기회복'];
+    checkKeys(e, ['이름', '발동', '설명', ...values, ...POTENTIAL_KEYS]);
+    checkNumbers(e, values);
+    checkPotentials(e, values);
+    if (!e.이름) bad('특수효과의 이름이 빠졌습니다');
+    if (!['배틀스킬', '연계스킬'].includes(e.발동)) bad("특수효과의 발동은 '배틀스킬' 또는 '연계스킬'이어야 합니다");
+    if (e.스킬게이지반환 === undefined && e.궁극기회복 === undefined) bad('특수효과에는 스킬게이지반환이나 궁극기회복이 있어야 합니다');
+    if (e.스킬게이지반환 !== undefined && e.발동 === '연계스킬') bad("스킬게이지반환은 발동이 '배틀스킬'일 때만 쓸 수 있습니다");
+  }
+
+  for (const [key] of SKILL_SECTIONS) {
+    const skill = op[key];
+    if (!skill) continue;
+    checkKeys(skill, ['이름', '표기', '설명', '수치']);
+    if (!skill.이름 || !isTexts(skill.설명) || (skill.표기 && !isTexts(skill.표기))) bad(`${key}의 이름, 표기, 설명을 확인하세요`);
+    for (const [label, v] of Object.entries(skill.수치 ?? {})) {
+      if (typeof v !== 'string' && !(isTexts(v) && v.length === 12)) bad(`${key}의 "${label}" 수치는 값 하나 또는 레벨 1~12의 값 12개여야 합니다`);
     }
   }
+  if (op.재능 && !(Array.isArray(op.재능) && op.재능.every(t => t.이름 && Object.values(t.단계 ?? {}).length && Object.values(t.단계).every(isTexts)))) {
+    bad('재능의 이름과 단계를 확인하세요');
+  }
+  if (op.잠재능력 && !(Array.isArray(op.잠재능력) && op.잠재능력.every(p => p.이름 && isTexts(p.설명)))) bad('잠재능력의 이름과 설명을 확인하세요');
   return problems;
 }
 
@@ -439,9 +500,12 @@ function showDataError(lines) {
 }
 
 const TERM_NAMES = 'wxyz'; // 추가 회복 항의 이름
+const MAX_POTENTIAL = 5;
+const POTENTIAL_KEYS = Array.from({ length: MAX_POTENTIAL }, (_, i) => `잠재${i + 1}`);
+const SKILL_SECTIONS = [['일반공격', '일반 공격'], ['배틀스킬', '배틀스킬'], ['연계스킬', '연계스킬'], ['궁극기', '궁극기']];
 
 for (const [file, ok] of [
-  ['data/operators.js', typeof OPERATORS !== 'undefined' && typeof DEFAULTS !== 'undefined'],
+  ['data/operators.js', typeof OPERATOR_FILES !== 'undefined'],
   ['data/gear.js', typeof GEAR !== 'undefined' && typeof SETS !== 'undefined'],
   ['data/equipment.js', typeof EQUIP_DATA !== 'undefined' && typeof WEAPON_DATA !== 'undefined'],
 ]) {
@@ -451,22 +515,40 @@ for (const [file, ok] of [
 }
 
 // 데이터 파일의 내용을 계산기에서 쓰는 형태로 바꾼다. 잘못 적힌 오퍼레이터는 빼고 화면에 알린다.
+// terms와 potentials의 byLevel, 숫자 키는 잠재 단계다 (atPotential 참고)
 const BUILTIN_PRESETS = {};
-for (const [name, op] of Object.entries(OPERATORS)) {
-  if (dataProblems({ [name]: op }).length) continue;
+const problems = [];
+for (const name of OPERATOR_FILES) {
+  const found = operatorProblems(name, OPERATORS[name]);
+  if (found.length) {
+    problems.push(...found.map(p => `operators/${name}.js - ${p}`));
+    delete OPERATORS[name];
+    continue;
+  }
+  const calc = OPERATORS[name].계산;
+  const byLevel = (obj, convert) => POTENTIAL_KEYS.map(k => obj[k] ? convert(obj[k]) : {});
+  const effect = e => ({
+    ...(e.궁극기회복 !== undefined && { coef: e.궁극기회복 }),
+    ...(e.스킬게이지반환 !== undefined && { refund: e.스킬게이지반환 }),
+    ...(e.최대 !== undefined && { max: e.최대 }),
+  });
   BUILTIN_PRESETS[name] = {
-    h: op.궁극기게이지,
+    h: calc.궁극기게이지,
     hReduce: 0,
     coefB: DEFAULTS.배틀회복,
-    coefY: op.연계회복 ?? DEFAULTS.연계회복,
-    battleCost: op.배틀소모 ?? DEFAULTS.배틀소모,
-    terms: (op.추가회복 ?? []).map((t, i) => ({ coef: t.회복량, name: TERM_NAMES[i], memo: t.설명 ?? '', trigger: t.발동 })),
+    coefY: calc.연계회복 ?? DEFAULTS.연계회복,
+    battleCost: calc.배틀소모 ?? DEFAULTS.배틀소모,
+    terms: (calc.특수효과 ?? []).map((e, i) => ({
+      coef: 0, refund: 0, max: 1, ...effect(e),
+      name: TERM_NAMES[i], label: e.이름, memo: e.설명 ?? '', trigger: e.발동, byLevel: byLevel(e, effect),
+    })),
+    // 잠재능력을 정리한 오퍼레이터는 돌파 감소를 직접 입력하는 대신 잠재 단계를 고른다
+    ...(OPERATORS[name].잠재능력 && { byLevel: byLevel(calc, p => ({ hReduce: p.궁극기게이지감소 })) }),
   };
 }
-const problems = [
-  ...dataProblems(OPERATORS).map(p => 'operators.js - ' + p),
+problems.push(
   ...gearProblems(GEAR, SETS).map(p => 'gear.js - ' + p),
-];
+);
 for (const name of Object.keys(GEAR)) if (gearProblems({ [name]: GEAR[name] }, SETS).length) delete GEAR[name];
 if (problems.length) showDataError(['data 폴더에 고칠 곳이 있어 아래 항목을 뺐습니다.', ...problems]);
 
@@ -610,7 +692,7 @@ function showOpMessage(message) {
 function getOpPresets() {
   try {
     const stored = JSON.parse(localStorage.getItem(OP_PRESET_KEY)) || {};
-    return { ...BUILTIN_PRESETS, ...stored };
+    return { ...BUILTIN_PRESETS, ...stored, ...BUILTIN_PRESETS }; // 이름이 같으면 내장 값을 쓴다
   } catch { return { ...BUILTIN_PRESETS }; }
 }
 
@@ -662,7 +744,9 @@ function loadOpPreset(name) {
   document.getElementById('coefY').value = p.coefY;
   // 추가 항 복원
   document.getElementById('customTerms').innerHTML = '';
-  for (const t of (p.terms || [])) {
+  const refunds = (p.terms || []).some(t => t.refund);
+  showOpMessage(refunds ? `${name}의 스킬게이지 반환은 모드 0에서만 계산합니다.` : '');
+  for (const t of (p.terms || []).filter(t => t.coef || !t.refund)) {
     addTerm();
     const rows = document.querySelectorAll('#customTerms .term-row');
     const last = rows[rows.length - 1];
@@ -938,25 +1022,42 @@ function recalcMode5(Heff) {
 }
 
 // ===== 모드 0: 팀 편성과 딜사이클 =====
-// team: 4칸, { name: 오퍼레이터 이름(빈칸은 ''), reduce: 돌파 게이지 감소 % }
-// cycle: 사용 순서대로 { name, skill: 'battle'|'combo'|'ult', terms: [발동한 추가 회복 이름] }
+// team: 4칸, { name: 오퍼레이터 이름(빈칸은 ''), reduce: 돌파 게이지 감소 %, potential: 잠재 단계 0~5 }
+// cycle: 사용 순서대로 { name, skill: 'battle'|'combo'|'ult', terms: [발동한 특수효과 이름. 두 번 발동하면 두 번 적는다] }
 const TEAM_KEY = storageKey('endfield_team');
 const TEAM_SIZE = 4;
 const SKILL_LABEL = { battle: '배틀스킬', combo: '연계스킬', ult: '궁극기' };
 let team = [];
 let cycle = [];
 
+// 잠재 단계까지 바뀐 값을 적용한 오퍼레이터
+function atPotential(op, level = 0) {
+  const upTo = o => Object.assign({}, o, ...(o.byLevel || []).slice(0, level));
+  return { ...upTo(op), terms: (op.terms || []).map(upTo) };
+}
+
+const countTerm = (step, term) => step.terms.filter(n => n === term.name).length;
+
 // 모드 0 계산식: 필요 궁충 = 게이지 ÷ (본인 궁극기 전까지의 회복량) − 1
-function calcTeam(members, steps, ops) {
+// members에는 steps에 나오는 오퍼레이터가 모두 있어야 한다
+function calcTeam(members, steps, presets) {
+  const ops = Object.fromEntries(members.map(m => [m.name, atPotential(presets[m.name], m.potential)]));
+  // 배틀스킬은 실제로 쓴 스킬게이지(소모량 - 반환량)만큼 팀 전원을 채운다
+  const battleGain = s => {
+    const op = ops[s.name];
+    const refund = op.terms.reduce((sum, t) => sum + countTerm(s, t) * (t.refund || 0), 0);
+    return DEFAULTS.배틀회복 * Math.max(0, (op.battleCost ?? DEFAULTS.배틀소모) - refund) / 100;
+  };
   return members.map(m => {
     const op = ops[m.name];
-    const r = { name: m.name, h: op.h * (1 - m.reduce / 100), battle: 0, combo: 0, special: 0, usesUlt: false };
+    const reduce = op.byLevel ? op.hReduce : m.reduce;
+    const r = { name: m.name, h: op.h * (1 - (reduce || 0) / 100), battle: 0, combo: 0, special: 0, usesUlt: false };
     for (const s of steps) {
-      if (s.skill === 'battle') r.battle += DEFAULTS.배틀회복 * (ops[s.name].battleCost ?? DEFAULTS.배틀소모) / 100;
+      if (s.skill === 'battle') r.battle += battleGain(s);
       if (s.name !== m.name) continue;
       if (s.skill === 'ult') { r.usesUlt = true; break; }
       if (s.skill === 'combo') r.combo += op.coefY;
-      for (const t of op.terms) if (s.terms.includes(t.name)) r.special += t.coef;
+      for (const t of op.terms) r.special += countTerm(s, t) * t.coef;
     }
     r.total = r.battle + r.combo + r.special;
     r.reqPct = r.total > 0 ? Math.max(0, r.h / r.total - 1) * 100 : r.h > 0 ? null : 0; // null: 계산 불가
@@ -978,9 +1079,9 @@ function cleanTeam(rawTeam, rawCycle) {
   const names = new Set();
   team = Array.from({ length: TEAM_SIZE }, (_, i) => {
     const m = rawTeam[i];
-    if (!m || !Object.hasOwn(ops, m.name) || names.has(m.name)) return { name: '', reduce: 0 };
+    if (!m || !Object.hasOwn(ops, m.name) || names.has(m.name)) return { name: '', reduce: 0, potential: 0 };
     names.add(m.name);
-    return { name: m.name, reduce: clampPct(m.reduce) };
+    return { name: m.name, reduce: clampPct(m.reduce), potential: Math.min(Math.max(Math.trunc(m.potential) || 0, 0), MAX_POTENTIAL) };
   });
   const ultUsed = new Set();
   cycle = rawCycle.filter(s => {
@@ -990,7 +1091,8 @@ function cleanTeam(rawTeam, rawCycle) {
   }).map(s => ({
     name: s.name,
     skill: s.skill,
-    terms: stepTerms(ops[s.name], s.skill).map(t => t.name).filter(n => Array.isArray(s.terms) && s.terms.includes(n)),
+    terms: !Array.isArray(s.terms) ? [] :
+      stepTerms(ops[s.name], s.skill).flatMap(t => Array(Math.min(countTerm(s, t), t.max || 1)).fill(t.name)),
   }));
 }
 
@@ -1049,11 +1151,19 @@ function renderTeamSlots(ops) {
     }
     select.value = m.name;
     select.addEventListener('change', () => {
-      team[i] = { name: select.value, reduce: ops[select.value]?.hReduce || 0 };
+      team[i] = { name: select.value, reduce: ops[select.value]?.hReduce || 0, potential: 0 };
       updateTeam();
     });
     slot.append(make('div', 'slot-name', `오퍼레이터 ${i + 1}`), select);
-    if (m.name) {
+    if (m.name && ops[m.name].byLevel) {
+      const label = make('label', '', `게이지 ${ops[m.name].h} · 잠재능력`);
+      const potential = make('select', '', undefined, { potential: i });
+      for (let lv = 0; lv <= MAX_POTENTIAL; lv++) potential.append(new Option(lv ? `${lv}단계` : '없음', lv));
+      potential.value = m.potential;
+      potential.addEventListener('change', () => { m.potential = Number(potential.value); updateTeam(); });
+      label.append(potential);
+      slot.append(label);
+    } else if (m.name) {
       const label = make('label', '', `게이지 ${ops[m.name].h} · 돌파 감소 (%)`);
       const reduce = make('input', '', undefined, { slot: i });
       Object.assign(reduce, { type: 'number', min: 0, max: 100, step: 'any', value: m.reduce });
@@ -1085,13 +1195,21 @@ function renderSkillButtons(ops) {
       buttons.append(b);
     }
     row.append(buttons);
-    for (const t of ops[m.name].terms || []) {
-      row.append(make('div', 'hint', `추가 +${t.coef}: ${t.memo || '조건 설명 없음'}`));
+    for (const t of atPotential(ops[m.name], m.potential).terms) {
+      row.append(make('div', 'hint', `${termEffect(t)}: ${t.memo || '조건 설명 없음'}`));
     }
     rows.push(row);
   });
   document.getElementById('skillButtons').replaceChildren(
     ...(rows.length ? rows : [make('div', 'hint', '먼저 위에서 오퍼레이터를 고르세요.')]));
+}
+
+// 특수효과를 짧게 적은 글. 예) "추가 +10", "와류 소모마다 스킬게이지 25 반환"
+function termEffect(t) {
+  const texts = [];
+  if (t.refund) texts.push(`${t.label}마다 스킬게이지 ${t.refund} 반환`);
+  if (t.coef || !t.refund) texts.push(`추가 +${t.coef}`);
+  return texts.join(', ');
 }
 
 function renderCycle(ops) {
@@ -1100,13 +1218,26 @@ function renderCycle(ops) {
     const li = make('li', 'step' + (s.skill === 'ult' ? ' step-ult' : ''));
     li.append(make('span', 'step-num', i + 1), make('span', 'step-name', `${s.name} ${SKILL_LABEL[s.skill]}`));
     for (const t of stepTerms(ops[s.name], s.skill)) {
-      const on = s.terms.includes(t.name);
-      const b = makeButton(`+${t.coef}`, { action: t.name }, () => {
-        s.terms = on ? s.terms.filter(n => n !== t.name) : [...s.terms, t.name];
+      const setCount = n => () => {
+        s.terms = [...s.terms.filter(x => x !== t.name), ...Array(n).fill(t.name)];
         updateTeam();
-      }, 'btn preset');
+      };
+      if (t.max > 1) { // 여러 번 겹치는 효과는 개수를 고른다
+        const group = make('span', 'step-count');
+        group.append(make('span', 'hint', t.label));
+        for (let n = 0; n <= t.max; n++) {
+          const b = makeButton(n, { action: t.name + n }, setCount(n), 'btn step-btn');
+          b.setAttribute('aria-pressed', countTerm(s, t) === n);
+          b.setAttribute('aria-label', `${t.label} ${n}개`);
+          group.append(b);
+        }
+        li.append(group);
+        continue;
+      }
+      const on = s.terms.includes(t.name);
+      const b = makeButton(t.refund ? t.label : `+${t.coef}`, { action: t.name }, setCount(on ? 0 : 1), 'btn preset');
       b.setAttribute('aria-pressed', on);
-      b.setAttribute('aria-label', `추가 회복 +${t.coef}`);
+      b.setAttribute('aria-label', t.refund ? t.label : `추가 회복 +${t.coef}`);
       b.title = t.memo || '';
       li.append(b);
     }
@@ -1290,7 +1421,7 @@ function renderGearResult() {
   $('gearSetInfo').replaceChildren(...(SETS[s.set]?.효과 || []).map(t => make('div', '', t)));
 
   const member = team.find(m => m.name === gearTarget && m.name);
-  const req = member ? calcTeam([member], cycle, getOpPresets())[0].reqPct : s.req;
+  const req = member ? calcTeam(team.filter(m => m.name), cycle, getOpPresets()).find(r => r.name === member.name).reqPct : s.req;
   $('gearReq').textContent = req === null ? '계산 불가' : req.toFixed(2) + '%';
   $('gearMoreBtn').classList.add('hidden');
   if (req === null) {
@@ -1382,9 +1513,59 @@ function renderGearList() {
   }));
 }
 
+// ===== 오퍼레이터 정보 =====
+function buildOpInfoUI() {
+  const names = Object.keys(OPERATORS).filter(name => SKILL_SECTIONS.some(([key]) => OPERATORS[name][key]));
+  document.getElementById('opInfoSelect').append(...names.map(n => new Option(n, n)));
+  const level = document.getElementById('opInfoLevel');
+  for (let lv = 1; lv <= 12; lv++) level.append(new Option(`레벨 ${lv}`, lv));
+  level.value = 12;
+  for (const id of ['opInfoSelect', 'opInfoLevel']) document.getElementById(id).addEventListener('change', renderOpInfo);
+  renderOpInfo();
+}
+
+function renderOpInfo() {
+  const op = OPERATORS[document.getElementById('opInfoSelect').value];
+  if (!op) return;
+  const level = Number(document.getElementById('opInfoLevel').value);
+  const card = (title, name, tags = []) => {
+    const e = make('div', 'card');
+    e.append(make('h2', '', name), make('div', 'hint op-tags', [title, ...tags].join(' · ')));
+    return e;
+  };
+  const texts = lines => lines.map(t => make('p', 'op-text', t));
+  const stat = (label, value) => {
+    const e = make('div', 'stat');
+    e.append(make('span', '', label), make('b', '', value));
+    return e;
+  };
+  document.getElementById('opInfoTags').textContent = Object.values(op.정보 ?? {}).join(' · ');
+
+  const cards = [];
+  for (const [key, title] of SKILL_SECTIONS) {
+    const skill = op[key];
+    if (!skill) continue;
+    const e = card(title, skill.이름, skill.표기);
+    e.append(...texts(skill.설명), ...Object.entries(skill.수치 ?? {}).map(([label, v]) => stat(label, Array.isArray(v) ? v[level - 1] : v)));
+    cards.push(e);
+  }
+  for (const t of op.재능 ?? []) {
+    const e = card('재능', t.이름, t.종류 ? [t.종류] : []);
+    for (const [stage, lines] of Object.entries(t.단계)) e.append(make('div', 'op-stage', stage), ...texts(lines));
+    cards.push(e);
+  }
+  if (op.잠재능력) {
+    const e = make('div', 'card');
+    e.append(make('h2', '', '잠재능력'));
+    op.잠재능력.forEach((p, i) => e.append(make('div', 'op-stage', `${i + 1}단계 · ${p.이름}`), ...texts(p.설명)));
+    cards.push(e);
+  }
+  document.getElementById('opInfo').replaceChildren(...cards);
+}
+
 // ===== 탭 전환 =====
 // [탭 버튼, 화면]
-const TABS = [['tab0', 'mode0'], ['tabGear', 'modeGear'], ['tabList', 'modeList'], ['tab5', 'mode5']];
+const TABS = [['tab0', 'mode0'], ['tabGear', 'modeGear'], ['tabList', 'modeList'], ['tabOps', 'modeOps'], ['tab5', 'mode5']];
 
 function switchTab(selected) {
   for (const [tab, view] of TABS) {
@@ -1399,6 +1580,7 @@ function switchTab(selected) {
 // ===== 초기화 =====
 buildEquipUI();
 buildGearUI();
+buildOpInfoUI();
 getY1 = makeStepper('y1Up', 'y1Down', 'y1Val');
 for (const [tab] of TABS) document.getElementById(tab).addEventListener('click', () => switchTab(tab));
 document.getElementById('clearCycleBtn').addEventListener('click', () => { cycle = []; updateTeam(); });

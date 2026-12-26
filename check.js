@@ -61,14 +61,28 @@
   });
 
   test('데이터: 데이터 파일에 잘못된 내용이 없다', () => {
-    same(dataProblems(OPERATORS).join(', '), '');
+    same(OPERATOR_FILES.map(n => operatorProblems(n, OPERATORS[n]).join(', ')).join(''), '');
   });
   test('데이터: 빠진 값, 숫자가 아닌 값, 항목 이름 오타를 알려준다', () => {
-    same(dataProblems({ '가': {} }).join(), '가: 궁극기게이지 값이 빠졌습니다');
-    same(dataProblems({ '가': { 궁극기게이지: '100' } }).join(), '가: 궁극기게이지 값은 따옴표 없는 0 이상의 숫자여야 합니다');
-    same(dataProblems({ '가': { 궁극기게이지: 100, 연계회복량: 20 } }).join(), '가: 연계회복량은(는) 없는 항목입니다');
-    same(dataProblems({ '가': { 궁극기게이지: 100, 추가회복: [{ 회복량: 10, 발동: '배틀' }] } }).join(),
-      "가: 추가회복의 발동은 '배틀스킬' 또는 '연계스킬'이어야 합니다");
+    const first = 계산 => operatorProblems('가', { 계산 }).join();
+    const effect = { 이름: '나', 발동: '배틀스킬', 궁극기회복: 10 };
+    same(operatorProblems('가', undefined).join(), '파일을 읽지 못했습니다. 최근에 고친 곳의 쉼표(,), 따옴표(\'), 괄호와 첫 줄의 이름을 확인하세요');
+    same(operatorProblems('가', {}).join(), '계산 항목이 빠졌습니다');
+    same(first({}), '궁극기게이지 값이 빠졌습니다');
+    same(first({ 궁극기게이지: '100' }), '궁극기게이지 값은 따옴표 없는 0 이상의 숫자여야 합니다');
+    same(first({ 궁극기게이지: 100, 연계회복량: 20 }), '연계회복량은(는) 없는 항목입니다');
+    same(first({ 궁극기게이지: 100, 특수효과: [effect] }), '');
+    same(first({ 궁극기게이지: 100, 특수효과: [{ ...effect, 발동: '배틀' }] }),
+      "특수효과의 발동은 '배틀스킬' 또는 '연계스킬'이어야 합니다");
+    same(first({ 궁극기게이지: 100, 특수효과: [{ ...effect, 잠재1: { 회복: 1 } }] }), '회복은(는) 없는 항목입니다');
+    same(first({ 궁극기게이지: 100, 특수효과: [{ 이름: '나', 발동: '배틀스킬' }] }),
+      '특수효과에는 스킬게이지반환이나 궁극기회복이 있어야 합니다');
+  });
+  test('데이터: 스킬 수치는 값 하나이거나 레벨 1~12의 값 12개여야 한다', () => {
+    const op = v => ({ 계산: { 궁극기게이지: 100 }, 배틀스킬: { 이름: '나', 설명: ['다'], 수치: { 배율: v } } });
+    same(operatorProblems('가', op('10%')).join(), '');
+    same(operatorProblems('가', op(Array(12).fill('10%'))).join(), '');
+    same(operatorProblems('가', op(Array(11).fill('10%'))).join(), '배틀스킬의 "배율" 수치는 값 하나 또는 레벨 1~12의 값 12개여야 합니다');
   });
 
   // ===== 모드 0 =====
@@ -122,6 +136,56 @@
     const [r] = calcTeam([{ name: '가', reduce: 0 }], [{ name: '가', skill: 'battle', terms: [] }],
       { '가': { ...op, battleCost: 200 } });
     same(r.battle, 13);
+  });
+  // 탕탕: 게이지 90, 와류 1개마다 스킬게이지 20 반환 (잠재 1단계부터 25), 잠재 4단계는 게이지 -15%
+  const potential = (slot, level) => {
+    const e = el('teamSlots').querySelector(`[data-potential="${slot}"]`);
+    e.value = level;
+    e.dispatchEvent(new Event('change'));
+  };
+  test('모드 0: 반환된 스킬게이지만큼 팀 전원의 배틀 회복이 줄어든다', () => {
+    pick(0, '탕탕');
+    pick(1, '기본');
+    use(0, 'battle', 'battle', 'combo');
+    same(need(1), '669.23%'); // 100 / 13
+    stepButton(0, 'w1').click();
+    same(need(1), '754.70%'); // 100 / (5.2 + 6.5)
+    stepButton(0, 'w2').click();
+    same(need(1), '861.54%'); // 100 / (3.9 + 6.5)
+    same(need(0), '341.18%'); // 90 / (3.9 + 6.5 + 10)
+    stepButton(0, 'w0').click();
+    same(need(1), '669.23%');
+  });
+  test('모드 0: 잠재 단계가 반환량과 게이지를 바꾼다', () => {
+    pick(0, '탕탕');
+    pick(1, '기본');
+    use(0, 'battle', 'battle', 'combo');
+    stepButton(0, 'w2').click();
+    potential(0, 1);
+    same(need(0), '355.70%'); // 90 / (3.25 + 6.5 + 10)
+    same(need(1), '925.64%'); // 100 / 9.75
+    potential(0, 3);
+    same(need(0), '355.70%');
+    potential(0, 4);
+    same(need(0), '287.34%'); // 76.5 / 19.75
+  });
+  test('모드 0: 잠재 단계와 소모한 와류 수를 다시 불러온다', () => {
+    pick(0, '탕탕');
+    potential(0, 4);
+    use(0, 'battle');
+    stepButton(0, 'w2').click();
+    const before = need(0);
+    loadTeam();
+    same(need(0), before);
+    same(el('teamSlots').querySelector('[data-potential="0"]').value, '4');
+    same(stepButton(0, 'w2').getAttribute('aria-pressed'), 'true');
+  });
+  test('모드 0: 저장값의 와류 수가 최대를 넘으면 최대로 줄인다', () => {
+    localStorage.setItem(TEAM_KEY, JSON.stringify({ team: [{ name: '탕탕', reduce: 0, potential: 99 }],
+      cycle: [{ name: '탕탕', skill: 'battle', terms: ['w', 'w', 'w', 'w'] }] }));
+    loadTeam();
+    same(cycle[0].terms.length, 2);
+    same(team[0].potential, 5);
   });
   test('모드 0: 궁극기는 오퍼레이터마다 한 번만 넣을 수 있다', () => {
     pick(0, '로시');
@@ -214,6 +278,45 @@
     same(el('mode0').contains(el('commonCard')), true);
   });
 
+  test('커스텀: 같은 이름의 기본 제공 오퍼레이터가 생기면 기본 제공 값을 쓴다', () => {
+    localStorage.setItem(OP_PRESET_KEY, JSON.stringify({ '탕탕': { h: 1, hReduce: 0, coefB: 6.5, coefY: 10, terms: [] } }));
+    same(getOpPresets()['탕탕'].h, 90);
+  });
+  test('커스텀: 스킬게이지 반환이 있으면 여기서는 계산하지 않는다고 알려준다', () => {
+    choose('opPresetSelect', '탕탕');
+    same(text('opMessage'), '탕탕의 스킬게이지 반환은 모드 0에서만 계산합니다.');
+    same(document.querySelectorAll('#customTerms .term-row').length, 0);
+    choose('opPresetSelect', '로시');
+    same(text('opMessage'), '');
+  });
+
+  // ===== 오퍼레이터 정보 =====
+  const infoValue = label => [...document.querySelectorAll('#opInfo .stat')]
+    .find(e => e.children[0].textContent === label).children[1].textContent;
+  test('오퍼레이터 정보: 고른 스킬 레벨의 수치를 보여준다', () => {
+    click('tabOps');
+    choose('opInfoSelect', '탕탕');
+    choose('opInfoLevel', '1');
+    same(infoValue('사격 피해 배율'), '80%');
+    choose('opInfoLevel', '12');
+    same(infoValue('사격 피해 배율'), '180%');
+    same(infoValue('와류마다 스킬 게이지 반환'), '20');
+  });
+  test('오퍼레이터 정보: 스킬 4개, 재능, 잠재능력 5단계가 모두 나온다', () => {
+    choose('opInfoSelect', '탕탕');
+    const shown = text('opInfo');
+    const { 일반공격, 배틀스킬, 연계스킬, 궁극기, 재능, 잠재능력 } = OPERATORS['탕탕'];
+    const all = [일반공격, 배틀스킬, 연계스킬, 궁극기, ...재능, ...잠재능력];
+    same(all.length, 12);
+    same(all.filter(x => ![x.이름, ...(x.설명 ?? Object.values(x.단계).flat())].every(t => shown.includes(t))).map(x => x.이름).join(), '');
+  });
+  test('오퍼레이터 정보: 계산에 쓰는 값이 원문 수치와 같다', () => {
+    const { 계산, 배틀스킬, 궁극기 } = OPERATORS['탕탕'];
+    same(궁극기.표기[0], `필요한 궁극기 게이지: ${계산.궁극기게이지}`);
+    same(배틀스킬.표기[0], `스킬 게이지 소모: ${계산.배틀소모}`);
+    same(배틀스킬.수치['와류마다 스킬 게이지 반환'], String(계산.특수효과[0].스킬게이지반환));
+  });
+
   // ===== 모드 1: 장비 추천 =====
   // 계산 점검용 가짜 장비 (data/gear.js를 고쳐도 결과가 바뀌지 않게)
   const testSets = { '가': { 효과: [] }, '나': { 궁충: 10, 효과: [] } };
@@ -288,6 +391,16 @@
     click('tabGear');
     el('gearTargets').querySelector('[data-target="로시"]').click();
     same(text('gearReq'), '39.24%');
+  });
+  test('장비 추천 화면: 다른 팀원의 스킬게이지 반환도 반영한다', () => {
+    pick(0, '탕탕');
+    pick(1, '기본');
+    potential(0, 1);
+    use(0, 'battle');
+    stepButton(0, 'w2').click();
+    click('tabGear');
+    el('gearTargets').querySelector('[data-target="기본"]').click();
+    same(text('gearReq'), '2976.92%'); // 100 / 3.25
   });
   test('장비 추천 화면: 처음 열면 팀의 첫 오퍼레이터가 선택된다', () => {
     gearTarget = null;
