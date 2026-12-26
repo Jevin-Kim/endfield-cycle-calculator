@@ -107,6 +107,24 @@
     font-size: 0.78rem; color: var(--muted); line-height: 1.7;
   }
   .formula-legend .var { color: var(--accent); font-weight: 700; font-family: monospace; }
+  /* 모드 0 */
+  #dataError { border-color: #ff7b72; color: #ff7b72; white-space: pre-line; }
+  .slot input[type=number] { margin-top: 4px; }
+  .btn:disabled { opacity: 0.4; cursor: default; }
+  .btn[aria-pressed=true] { background: var(--accent); color: #1A1D20; border-color: var(--accent); font-weight: 600; }
+  .skill-row { margin-bottom: 14px; }
+  .skill-btns { display: flex; gap: 6px; margin-top: 4px; }
+  .skill-btns .btn { flex: 1; padding: 10px 4px; }
+  #cycleList { list-style: none; margin: 0 0 12px; padding: 0; }
+  .step { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
+  .step-num { min-width: 20px; color: var(--muted); text-align: right; }
+  .step-ult .step-name { color: var(--accent); font-weight: 600; }
+  .step-tools { display: flex; gap: 4px; margin-left: auto; }
+  .step-btn { width: 40px; height: 40px; padding: 0; }
+  @media (max-width: 480px) {
+    .tabs { flex-wrap: wrap; }
+    .tabs button { flex: 1 1 40%; }
+  }
 </style>
 </head>
 <body>
@@ -114,8 +132,39 @@
   <h1>엔드필드 궁극기 사이클 계산기</h1>
   <div class="subtitle">H / (1 + G) ≤ 6.5B + 10Y</div>
 
-  <!-- 공통 입력: 오퍼레이터 + 수식 -->
-  <div class="card">
+  <div class="card hidden" id="dataError"></div>
+
+  <div class="tabs">
+    <button id="tab0" class="active">모드 0: 팀 &amp; 딜사이클</button>
+    <button id="tab1">모드 1: 필요 배틀스킬 횟수</button>
+    <button id="tab2">모드 2: 필요 효율 &amp; 장비 조합</button>
+    <button id="tab3">모드 3: 궁충값 → 장비 조합</button>
+  </div>
+
+  <!-- 모드 0: 팀 편성, 딜사이클, 필요 궁충 -->
+  <div id="mode0">
+    <div class="card">
+      <h2>팀 편성</h2>
+      <div class="equip-grid" id="teamSlots"></div>
+      <div class="hint" style="margin-top:8px">목록에 없는 오퍼레이터는 data/operators.js에 추가하거나, 모드 1의 공통 입력에서 프리셋으로 저장하세요.</div>
+    </div>
+    <div class="card">
+      <h2>딜사이클</h2>
+      <div id="skillButtons"></div>
+      <ol id="cycleList"></ol>
+      <div style="text-align:center">
+        <button class="btn hidden" id="clearCycleBtn">사이클 비우기</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>오퍼레이터별 필요 궁충</h2>
+      <div class="hint">게이지 0에서 시작하는 첫 사이클 기준입니다. 궁극기를 넣으면 그 앞의 회복만 계산합니다.</div>
+      <div id="teamResult"></div>
+    </div>
+  </div>
+
+  <!-- 공통 입력: 오퍼레이터 + 수식 (모드 1~3) -->
+  <div class="card hidden" id="commonCard">
     <h2>공통 입력 — 오퍼레이터 &amp; 사이클 수식</h2>
     <div class="row">
       <div class="field">
@@ -170,14 +219,8 @@
     </div>
   </div>
 
-  <div class="tabs">
-    <button id="tab1" class="active">모드 1: 필요 배틀스킬 횟수</button>
-    <button id="tab2">모드 2: 필요 효율 &amp; 장비 조합</button>
-    <button id="tab3">모드 3: 궁충값 → 장비 조합</button>
-  </div>
-
   <!-- 모드 1: Y, G를 알 때 최소 B -->
-  <div id="mode1">
+  <div id="mode1" class="hidden">
     <div class="card">
       <h2>장비 선택 (G)</h2>
       <div class="preset-row">
@@ -418,49 +461,77 @@
   </div>
 </div>
 
+<script src="data/operators.js"></script>
+<script src="data/equipment.js"></script>
 <script>
-/* ============================================================
- * ★★★ 데이터시트 — 게임 데이터 수정은 이 섹션만 편집하세요 ★★★
- * ============================================================
- * [1] 장비 데이터시트 (EQUIP_DATA)
- *     - 단조 0~3단조, 단위: %
- *     - weight: 효율 옵션 장착 선호도 (상의 1 > 장갑 2 > 부품 3, 낮을수록 선호)
- *
- * [2] 오퍼레이터 프리셋 (BUILTIN_PRESETS)
- *     - h: 궁극기 게이지
- *     - hReduce: 돌파로 인한 게이지 감소 (%)
- *     - coefB: 배틀스킬 1회당 게이지 회복량 (기본 6.5)
- *     - coefY: 연계스킬 1회당 게이지 회복량 (기본 10)
- *     - terms: 추가 회복 항 배열. 각 항은 { coef: 계수, name: 변수명(w/x/y/z), memo: 설명 }
- *     - 새 오퍼레이터 추가 시 아래에 한 줄만 추가하면 됩니다.
- * ============================================================ */
+/* 오퍼레이터와 장비 수치는 data 폴더의 파일에 있습니다. */
 
-// [1] 장비 데이터시트
-const EQUIP_DATA = {
-  top:   { name: '상의', weight: 1, set: [12.30, 13.60, 14.80, 16.00], single: [12.90, 14.10, 15.40, 16.70] },
-  glove: { name: '장갑', weight: 2, set: [20.50, 22.60, 24.60, 26.70], single: [21.40, 23.60, 25.70, 27.90] },
-  part:  { name: '부품', weight: 3, set: [24.60, 27.10, 29.60, 32.00], single: [25.70, 28.30, 30.90, 33.40] },
-};
+// 데이터 파일의 실수를 찾아 사람이 읽을 수 있는 문장으로 돌려준다
+function dataProblems(operators) {
+  const problems = [];
+  for (const [name, op] of Object.entries(operators)) {
+    const bad = msg => problems.push(`${name}: ${msg}`);
+    const checkKeys = (obj, known) => {
+      for (const k of Object.keys(obj)) if (!known.includes(k)) bad(`${k}은(는) 없는 항목입니다`);
+    };
+    const checkNumber = (obj, key, required) => {
+      if (obj[key] === undefined) { if (required) bad(`${key} 값이 빠졌습니다`); return; }
+      if (!Number.isFinite(obj[key]) || obj[key] < 0) bad(`${key} 값은 따옴표 없는 0 이상의 숫자여야 합니다`);
+    };
+    checkKeys(op, ['궁극기게이지', '연계회복', '배틀소모', '추가회복']);
+    checkNumber(op, '궁극기게이지', true);
+    checkNumber(op, '연계회복');
+    checkNumber(op, '배틀소모');
+    const terms = op.추가회복 ?? [];
+    if (!Array.isArray(terms)) { bad('추가회복은 [ ] 안에 적어야 합니다'); continue; }
+    if (terms.length > TERM_NAMES.length) bad(`추가회복은 ${TERM_NAMES.length}개까지만 넣을 수 있습니다`);
+    for (const t of terms) {
+      checkKeys(t, ['회복량', '발동', '설명']);
+      checkNumber(t, '회복량', true);
+      if (!['배틀스킬', '연계스킬'].includes(t.발동)) bad("추가회복의 발동은 '배틀스킬' 또는 '연계스킬'이어야 합니다");
+    }
+  }
+  return problems;
+}
 
-// [1-2] 무기 궁극기 효율 데이터시트 (레벨 1~9, 단위: %)
-// grade: '대'(사명의 길 등) / '중'(밸런스형 5~6성) / '소'(4성 이하)
-// Lv.1~3: 무기 돌파, Lv.4~9: 기질 식각 (+1~+6)
-const WEAPON_DATA = {
-  '대': [6.0, 11.0, 15.0, 20.0, 25.0, 30.0, 35.0, 39.0, 46.0],
-  '중': [4.5,  8.3, 11.3, 15.0, 18.8, 22.5, 26.3, 29.3, 34.5],
-  '소': [3.0,  5.5,  7.5, 10.0, 12.5, 15.0, 17.5, 19.5, 23.0],
-};
+function showDataError(lines) {
+  const box = document.getElementById('dataError');
+  box.classList.remove('hidden');
+  box.textContent = lines.join('\n');
+}
 
-// [2] 오퍼레이터 프리셋
-const BUILTIN_PRESETS = {
-  '기본': { h: 100, hReduce: 0, coefB: 6.5, coefY: 10, terms: [] },
-  '로시': { h: 110, hReduce: 0, coefB: 6.5, coefY: 20, terms: [{ coef: 10, name: 'w', memo: '방불이 있는 적에게 배틀스킬을 사용해서 "울프펄의 가호" 발동 시 추가 회복' }] },
-  // 예시: '캐릭터명': { h: 120, hReduce: 0, coefB: 6.5, coefY: 10, terms: [{ coef: 15, name: 'w', memo: '조건 설명' }] },
-};
+const TERM_NAMES = 'wxyz'; // 추가 회복 항의 이름
 
-/* ============================================================
- * 이하 로직 코드 — 데이터 수정 시 아래는 건드릴 필요 없습니다
- * ============================================================ */
+for (const [file, ok] of [
+  ['data/operators.js', typeof OPERATORS !== 'undefined' && typeof DEFAULTS !== 'undefined'],
+  ['data/equipment.js', typeof EQUIP_DATA !== 'undefined' && typeof WEAPON_DATA !== 'undefined'],
+]) {
+  if (ok) continue;
+  showDataError([`${file} 파일을 읽지 못했습니다.`, '최근에 고친 곳의 쉼표(,), 따옴표(\'), 괄호가 빠지지 않았는지 확인하세요.']);
+  throw new Error(file + ' 읽기 실패');
+}
+
+// 데이터 파일의 내용을 계산기에서 쓰는 형태로 바꾼다. 잘못 적힌 오퍼레이터는 빼고 화면에 알린다.
+const BUILTIN_PRESETS = {};
+for (const [name, op] of Object.entries(OPERATORS)) {
+  if (dataProblems({ [name]: op }).length) continue;
+  BUILTIN_PRESETS[name] = {
+    h: op.궁극기게이지,
+    hReduce: 0,
+    coefB: DEFAULTS.배틀회복,
+    coefY: op.연계회복 ?? DEFAULTS.연계회복,
+    battleCost: op.배틀소모 ?? DEFAULTS.배틀소모,
+    terms: (op.추가회복 ?? []).map((t, i) => ({ coef: t.회복량, name: TERM_NAMES[i], memo: t.설명 ?? '', trigger: t.발동 })),
+  };
+}
+if (dataProblems(OPERATORS).length) {
+  showDataError(['data/operators.js에 고칠 곳이 있어 아래 오퍼레이터를 뺐습니다.', ...dataProblems(OPERATORS)]);
+}
+
+// 자동 점검은 따로 저장해서 실제 기록과 팀을 건드리지 않는다
+function storageKey(key) {
+  return location.search === '?check' ? key + '_check' : key;
+}
 
 const TYPE_LABEL = { none: '없음', single: '단일', set: '세트' };
 const EPS = 1e-9;      // 부동소수점 비교용 오차 허용
@@ -666,7 +737,7 @@ function findCombos(reqPct, other, weapons) {
 }
 
 // ===== 오퍼레이터 프리셋 =====
-// 내장 프리셋 데이터는 파일 상단의 데이터시트 섹션(BUILTIN_PRESETS)에 있습니다.
+// 내장 프리셋 데이터는 data/operators.js에 있습니다.
 const OP_PRESET_KEY = 'endfield_op_presets';
 
 function getOpPresets() {
@@ -684,6 +755,7 @@ function saveOpPresets(presets) {
   }
   localStorage.setItem(OP_PRESET_KEY, JSON.stringify(toSave));
   updateOpPresetList();
+  updateTeam(); // 모드 0의 팀에도 바뀐 프리셋을 반영
 }
 
 function updateOpPresetList() {
@@ -746,8 +818,6 @@ function deleteOpPreset() {
 }
 
 // ===== 커스텀 수식 항 =====
-const TERM_NAMES = 'wxyz';
-
 function addTerm() {
   // 쓰지 않는 이름 중 첫 번째를 사용 (지운 이름도 다시 쓸 수 있음)
   const used = getCustomTerms().map(t => t.name);
@@ -865,8 +935,7 @@ function renderMode1Terms() { renderTermSteppers('mode1Terms', mode1TermCounts, 
 function renderMode2Terms() { renderTermSteppers('mode2Terms', mode2TermCounts, 'mode2'); }
 
 // ===== 기록 노트 =====
-// 자동 점검은 따로 저장해서 실제 기록을 건드리지 않는다
-const NOTE_KEY = location.search === '?check' ? 'endfield_notes_check' : 'endfield_notes';
+const NOTE_KEY = storageKey('endfield_notes');
 let notes = loadNotes();
 
 // 저장된 기록을 읽는다. 표에 그릴 수 없는 깨진 기록은 버린다.
@@ -1113,8 +1182,218 @@ function renderCombos(combos, showAllFlag, bodyId, btnId) {
   }
 }
 
+// ===== 모드 0: 팀 편성과 딜사이클 =====
+// team: 4칸, { name: 오퍼레이터 이름(빈칸은 ''), reduce: 돌파 게이지 감소 % }
+// cycle: 사용 순서대로 { name, skill: 'battle'|'combo'|'ult', terms: [발동한 추가 회복 이름] }
+const TEAM_KEY = storageKey('endfield_team');
+const TEAM_SIZE = 4;
+const SKILL_LABEL = { battle: '배틀스킬', combo: '연계스킬', ult: '궁극기' };
+let team = [];
+let cycle = [];
+
+// 모드 0 계산식: 필요 궁충 = 게이지 ÷ (본인 궁극기 전까지의 회복량) − 1
+function calcTeam(members, steps, ops) {
+  return members.map(m => {
+    const op = ops[m.name];
+    const r = { name: m.name, h: op.h * (1 - m.reduce / 100), battle: 0, combo: 0, special: 0, usesUlt: false };
+    for (const s of steps) {
+      if (s.skill === 'battle') r.battle += DEFAULTS.배틀회복 * (ops[s.name].battleCost ?? DEFAULTS.배틀소모) / 100;
+      if (s.name !== m.name) continue;
+      if (s.skill === 'ult') { r.usesUlt = true; break; }
+      if (s.skill === 'combo') r.combo += op.coefY;
+      for (const t of op.terms) if (s.terms.includes(t.name)) r.special += t.coef;
+    }
+    r.total = r.battle + r.combo + r.special;
+    r.reqPct = r.total > 0 ? Math.max(0, r.h / r.total - 1) * 100 : r.h > 0 ? null : 0; // null: 계산 불가
+    return r;
+  });
+}
+
+// 이 기술로 발동할 수 있는 추가 회복 (화면에서 만든 프리셋은 발동 기술을 모르므로 둘 다 허용)
+function stepTerms(op, skill) {
+  if (skill === 'ult') return [];
+  return (op.terms || []).filter(t => !t.trigger || t.trigger === SKILL_LABEL[skill]);
+}
+
+const clampPct = v => Math.min(Math.max(Number(v) || 0, 0), 100);
+
+// 저장된 값이나 프리셋이 바뀌어 쓸 수 없게 된 내용을 걸러낸다
+function cleanTeam(rawTeam, rawCycle) {
+  const ops = getOpPresets();
+  const names = new Set();
+  team = Array.from({ length: TEAM_SIZE }, (_, i) => {
+    const m = rawTeam[i];
+    if (!m || !Object.hasOwn(ops, m.name) || names.has(m.name)) return { name: '', reduce: 0 };
+    names.add(m.name);
+    return { name: m.name, reduce: clampPct(m.reduce) };
+  });
+  const ultUsed = new Set();
+  cycle = rawCycle.filter(s => {
+    if (!s || !names.has(s.name) || !Object.hasOwn(SKILL_LABEL, s.skill)) return false;
+    if (s.skill !== 'ult') return true;
+    return !ultUsed.has(s.name) && ultUsed.add(s.name);
+  }).map(s => ({
+    name: s.name,
+    skill: s.skill,
+    terms: stepTerms(ops[s.name], s.skill).map(t => t.name).filter(n => Array.isArray(s.terms) && s.terms.includes(n)),
+  }));
+}
+
+function loadTeam() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(TEAM_KEY)); } catch { /* 깨진 저장값은 빈 팀으로 시작 */ }
+  const list = v => Array.isArray(v) ? v : [];
+  cleanTeam(list(saved?.team), list(saved?.cycle));
+  renderTeam();
+}
+
+function saveTeam() {
+  try {
+    localStorage.setItem(TEAM_KEY, JSON.stringify({ team, cycle }));
+  } catch { /* 저장이 막힌 브라우저에서는 새로고침 전까지만 유지된다 */ }
+}
+
+// 팀이나 사이클이 바뀔 때마다 부른다
+function updateTeam() {
+  cleanTeam(team, cycle);
+  saveTeam();
+  renderTeam();
+}
+
+// 태그를 만든다. 글자는 항상 textContent로 넣어 HTML로 해석되지 않게 한다.
+function make(tag, className, text, data = {}) {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text !== undefined) e.textContent = text;
+  Object.assign(e.dataset, data);
+  return e;
+}
+
+function makeButton(text, data, onClick, className = 'btn') {
+  const b = make('button', className, text, data);
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+function renderTeam() {
+  const ops = getOpPresets();
+  renderTeamSlots(ops);
+  renderSkillButtons(ops);
+  renderCycle(ops);
+  renderTeamResult(ops);
+}
+
+function renderTeamSlots(ops) {
+  document.getElementById('teamSlots').replaceChildren(...team.map((m, i) => {
+    const slot = make('div', 'slot');
+    const select = make('select', '', undefined, { slot: i });
+    select.setAttribute('aria-label', `${i + 1}번 오퍼레이터`);
+    select.append(new Option('— 비어 있음 —', ''));
+    for (const name of Object.keys(ops)) {
+      if (name === m.name || !team.some(o => o.name === name)) select.append(new Option(name, name));
+    }
+    select.value = m.name;
+    select.addEventListener('change', () => {
+      team[i] = { name: select.value, reduce: ops[select.value]?.hReduce || 0 };
+      updateTeam();
+    });
+    slot.append(make('div', 'slot-name', `오퍼레이터 ${i + 1}`), select);
+    if (m.name) {
+      const label = make('label', '', `게이지 ${ops[m.name].h} · 돌파 감소 (%)`);
+      const reduce = make('input', '', undefined, { slot: i });
+      Object.assign(reduce, { type: 'number', min: 0, max: 100, step: 'any', value: m.reduce });
+      reduce.addEventListener('input', () => {
+        m.reduce = clampPct(reduce.value);
+        saveTeam();
+        renderTeamResult(ops); // 입력 중인 칸이 사라지지 않게 결과만 다시 그린다
+      });
+      label.append(reduce);
+      slot.append(label);
+    }
+    return slot;
+  }));
+}
+
+function renderSkillButtons(ops) {
+  const rows = [];
+  team.forEach((m, slot) => {
+    if (!m.name) return;
+    const row = make('div', 'skill-row');
+    row.append(make('div', 'slot-name', m.name));
+    const buttons = make('div', 'skill-btns');
+    for (const [skill, label] of Object.entries(SKILL_LABEL)) {
+      const b = makeButton('+ ' + label, { slot, skill }, () => {
+        cycle.push({ name: m.name, skill, terms: [] });
+        updateTeam();
+      });
+      b.disabled = skill === 'ult' && cycle.some(s => s.name === m.name && s.skill === 'ult');
+      buttons.append(b);
+    }
+    row.append(buttons);
+    for (const t of ops[m.name].terms || []) {
+      row.append(make('div', 'hint', `추가 +${t.coef}: ${t.memo || '조건 설명 없음'}`));
+    }
+    rows.push(row);
+  });
+  document.getElementById('skillButtons').replaceChildren(
+    ...(rows.length ? rows : [make('div', 'hint', '먼저 위에서 오퍼레이터를 고르세요.')]));
+}
+
+function renderCycle(ops) {
+  document.getElementById('clearCycleBtn').classList.toggle('hidden', cycle.length === 0);
+  document.getElementById('cycleList').replaceChildren(...cycle.map((s, i) => {
+    const li = make('li', 'step' + (s.skill === 'ult' ? ' step-ult' : ''));
+    li.append(make('span', 'step-num', i + 1), make('span', 'step-name', `${s.name} ${SKILL_LABEL[s.skill]}`));
+    for (const t of stepTerms(ops[s.name], s.skill)) {
+      const on = s.terms.includes(t.name);
+      const b = makeButton(`+${t.coef}`, { action: t.name }, () => {
+        s.terms = on ? s.terms.filter(n => n !== t.name) : [...s.terms, t.name];
+        updateTeam();
+      }, 'btn preset');
+      b.setAttribute('aria-pressed', on);
+      b.setAttribute('aria-label', `추가 회복 +${t.coef}`);
+      b.title = t.memo || '';
+      li.append(b);
+    }
+    const move = to => () => {
+      [cycle[i], cycle[to]] = [cycle[to], cycle[i]];
+      updateTeam();
+    };
+    const up = makeButton('▲', { action: 'up' }, move(i - 1), 'btn step-btn');
+    const down = makeButton('▼', { action: 'down' }, move(i + 1), 'btn step-btn');
+    const remove = makeButton('×', { action: 'remove' }, () => { cycle.splice(i, 1); updateTeam(); }, 'btn step-btn');
+    up.disabled = i === 0;
+    down.disabled = i === cycle.length - 1;
+    up.setAttribute('aria-label', '위로');
+    down.setAttribute('aria-label', '아래로');
+    remove.setAttribute('aria-label', '삭제');
+    const tools = make('span', 'step-tools');
+    tools.append(up, down, remove);
+    li.append(tools);
+    return li;
+  }));
+}
+
+function renderTeamResult(ops) {
+  const n = v => String(+v.toFixed(2));
+  const cards = calcTeam(team.filter(m => m.name), cycle, ops).map(r => {
+    const card = make('div', 'result', undefined, { slot: team.findIndex(m => m.name === r.name) });
+    card.append(
+      make('div', '', r.name),
+      make('div', 'big', r.reqPct === null ? '계산 불가' : r.reqPct.toFixed(2) + '%'),
+      make('div', 'small', `게이지 ${n(r.h)} · 회복 ${n(r.total)} (배틀 ${n(r.battle)} + 연계 ${n(r.combo)} + 추가 ${n(r.special)})`),
+      make('div', 'small', r.usesUlt ? '궁극기 앞까지의 회복 기준' : '사이클 전체 회복 기준 (궁극기 없음)'));
+    return card;
+  });
+  document.getElementById('teamResult').replaceChildren(
+    ...(cards.length ? cards : [make('div', 'hint', '팀을 편성하면 결과가 나옵니다.')]));
+}
+
 // ===== 탭 전환 =====
 function switchTab(mode) {
+  document.getElementById('tab0').classList.toggle('active', mode === 0);
+  document.getElementById('mode0').classList.toggle('hidden', mode !== 0);
+  document.getElementById('commonCard').classList.toggle('hidden', mode === 0); // 모드 1~3에서만 쓴다
   document.getElementById('tab1').classList.toggle('active', mode === 1);
   document.getElementById('tab2').classList.toggle('active', mode === 2);
   document.getElementById('tab3').classList.toggle('active', mode === 3);
@@ -1127,6 +1406,8 @@ function switchTab(mode) {
 buildEquipUI();
 getY1 = makeStepper('y1Up', 'y1Down', 'y1Val');
 getY2 = makeStepper('y2Up', 'y2Down', 'y2Val');
+document.getElementById('tab0').addEventListener('click', () => switchTab(0));
+document.getElementById('clearCycleBtn').addEventListener('click', () => { cycle = []; updateTeam(); });
 document.getElementById('tab1').addEventListener('click', () => switchTab(1));
 document.getElementById('tab2').addEventListener('click', () => switchTab(2));
 document.getElementById('tab3').addEventListener('click', () => switchTab(3));
@@ -1168,6 +1449,7 @@ document.getElementById('opPresetSelect').addEventListener('change', function() 
   if (this.value) loadOpPreset(this.value);
 });
 updateOpPresetList();
+loadTeam();
 recalc();
 recalcMode3();
 

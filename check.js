@@ -1,6 +1,6 @@
 /* 자동 점검: 점검.html을 열면 실행된다. (index.html?check 와 같다)
  * 실제 화면의 버튼과 입력칸을 조작한 뒤 결과를 정답과 비교한다.
- * 저장된 프리셋과 기록 노트(localStorage)는 건드리지 않는다.
+ * 저장된 프리셋, 기록 노트, 팀(localStorage)은 건드리지 않는다.
  *
  * 점검 추가 방법: 아래에 test('설명', () => { 조작; same(실제값, 정답); }); 을 넣는다.
  */
@@ -20,6 +20,17 @@
   const removeTerm = name => document.querySelector(`.term-del[data-name="${name}"]`).click();
   const termButton = (mode, dir, name) => el(mode + 'Terms').querySelector(`[data-term-${dir}="${name}"]`);
   const noteCell = i => el('noteBody').rows[0].cells[i].textContent;
+  // 모드 0: 칸 번호는 0부터, 기술은 battle / combo / ult
+  const pick = (slot, name) => {
+    const e = el('teamSlots').querySelector(`select[data-slot="${slot}"]`);
+    e.value = name;
+    e.dispatchEvent(new Event('change'));
+  };
+  const skillButton = (slot, skill) => el('skillButtons').querySelector(`[data-slot="${slot}"][data-skill="${skill}"]`);
+  const use = (slot, ...skills) => skills.forEach(skill => skillButton(slot, skill).click());
+  const steps = () => [...document.querySelectorAll('#cycleList .step-name')].map(e => e.textContent).join(' > ');
+  const stepButton = (i, action) => el('cycleList').children[i].querySelector(`[data-action="${action}"]`);
+  const need = slot => el('teamResult').querySelector(`[data-slot="${slot}"] .big`).textContent;
   const firstRow = id => [...el(id).rows[0].cells].map(c => c.textContent).join(' | ');
 
   // 매 점검 전에 화면을 처음 상태로 되돌린다
@@ -32,6 +43,7 @@
     check('weapon2Include', false);
     check('weapon3Include', false);
     if (el('noteBody').querySelector('.note-del')) click('clearNotesBtn');
+    for (let i = 0; i < 4; i++) pick(i, '');
     recalc();
     recalcMode3();
   }
@@ -50,6 +62,115 @@
       d.single.forEach((v, lv) => { if (!(v > d.set[lv])) wrong.push(`${d.name} ${lv}단조`); });
     }
     same(wrong.join(', '), '');
+  });
+
+  test('데이터: 데이터 파일에 잘못된 내용이 없다', () => {
+    same(dataProblems(OPERATORS).join(', '), '');
+  });
+  test('데이터: 빠진 값, 숫자가 아닌 값, 항목 이름 오타를 알려준다', () => {
+    same(dataProblems({ '가': {} }).join(), '가: 궁극기게이지 값이 빠졌습니다');
+    same(dataProblems({ '가': { 궁극기게이지: '100' } }).join(), '가: 궁극기게이지 값은 따옴표 없는 0 이상의 숫자여야 합니다');
+    same(dataProblems({ '가': { 궁극기게이지: 100, 연계회복량: 20 } }).join(), '가: 연계회복량은(는) 없는 항목입니다');
+    same(dataProblems({ '가': { 궁극기게이지: 100, 추가회복: [{ 회복량: 10, 발동: '배틀' }] } }).join(),
+      "가: 추가회복의 발동은 '배틀스킬' 또는 '연계스킬'이어야 합니다");
+  });
+
+  // ===== 모드 0 =====
+  test('모드 0: 배틀 6회, 로시 연계 1회, 추가 회복 2회 → 39.24%', () => {
+    pick(0, '로시');
+    use(0, 'battle', 'battle', 'combo', 'battle', 'battle', 'battle', 'battle');
+    stepButton(0, 'w').click();
+    stepButton(1, 'w').click();
+    same(need(0), '39.24%');
+  });
+  test('모드 0: 궁극기 뒤의 회복은 세지 않는다 → 66.67%', () => {
+    pick(0, '로시');
+    use(0, 'battle', 'battle', 'combo', 'battle', 'battle', 'ult', 'battle', 'battle');
+    stepButton(0, 'w').click();
+    stepButton(1, 'w').click();
+    same(need(0), '66.67%');
+  });
+  test('모드 0: 배틀은 팀 전체를, 연계와 추가 회복은 본인만 채운다', () => {
+    pick(0, '로시');
+    pick(1, '기본');
+    use(0, 'battle', 'combo');
+    stepButton(0, 'w').click();
+    use(1, 'battle', 'battle', 'combo');
+    same(need(0), '122.22%'); // 110 / (19.5 + 20 + 10)
+    same(need(1), '238.98%'); // 100 / (19.5 + 10)
+  });
+  test('모드 0: 다른 오퍼레이터의 궁극기는 내 회복을 끊지 않는다', () => {
+    pick(0, '로시');
+    pick(1, '기본');
+    use(1, 'combo', 'ult');
+    use(0, 'combo', 'combo');
+    same(need(0), '175.00%'); // 110 / 40
+    same(need(1), '900.00%'); // 100 / 10
+  });
+  test('모드 0: 회복이 없으면 계산 불가, 충분하면 0%', () => {
+    pick(0, '로시');
+    same(need(0), '계산 불가');
+    use(0, 'combo', 'combo', 'combo', 'combo', 'combo', 'combo');
+    same(need(0), '0.00%');
+  });
+  test('모드 0: 돌파 감소 10%를 적용한다', () => {
+    pick(0, '기본');
+    use(0, 'combo', 'combo', 'combo', 'combo', 'combo');
+    const e = el('teamSlots').querySelector('input[data-slot="0"]');
+    e.value = 10;
+    e.dispatchEvent(new Event('input'));
+    same(need(0), '80.00%');
+  });
+  test('모드 0: 스킬게이지 소모량에 비례해 회복한다', () => {
+    const op = { h: 100, coefY: 10, terms: [] };
+    const [r] = calcTeam([{ name: '가', reduce: 0 }], [{ name: '가', skill: 'battle', terms: [] }],
+      { '가': { ...op, battleCost: 200 } });
+    same(r.battle, 13);
+  });
+  test('모드 0: 궁극기는 오퍼레이터마다 한 번만 넣을 수 있다', () => {
+    pick(0, '로시');
+    use(0, 'ult', 'ult');
+    same(steps(), '로시 궁극기');
+    same(skillButton(0, 'ult').disabled, true);
+  });
+  test('모드 0: 기술 순서를 바꾸고 삭제한다', () => {
+    pick(0, '로시');
+    use(0, 'battle', 'combo', 'ult');
+    stepButton(2, 'up').click();
+    same(steps(), '로시 배틀스킬 > 로시 궁극기 > 로시 연계스킬');
+    stepButton(0, 'down').click();
+    same(steps(), '로시 궁극기 > 로시 배틀스킬 > 로시 연계스킬');
+    stepButton(1, 'remove').click();
+    same(steps(), '로시 궁극기 > 로시 연계스킬');
+  });
+  test('모드 0: 팀에서 빼면 그 오퍼레이터의 기술만 사라진다', () => {
+    pick(0, '로시');
+    pick(1, '기본');
+    use(0, 'battle');
+    use(1, 'combo');
+    pick(0, '');
+    same(steps(), '기본 연계스킬');
+  });
+  test('모드 0: 같은 오퍼레이터를 두 칸에 넣을 수 없다', () => {
+    pick(0, '로시');
+    same([...el('teamSlots').querySelector('select[data-slot="1"]').options].some(o => o.value === '로시'), false);
+  });
+  test('모드 0: 팀과 사이클을 다시 불러온다', () => {
+    pick(0, '로시');
+    use(0, 'battle', 'ult');
+    stepButton(0, 'w').click();
+    const saved = JSON.stringify([team, cycle]);
+    loadTeam();
+    same(JSON.stringify([team, cycle]), saved);
+    same(cycle[0].terms.join(), 'w');
+  });
+  test('모드 0: 저장된 내용이 깨졌거나 없는 오퍼레이터면 버린다', () => {
+    for (const broken of ['{깨짐', 'null', '{"team":[null],"cycle":[null]}',
+      '{"team":[{"name":"없는사람","reduce":0}],"cycle":[{"name":"없는사람","skill":"battle","terms":[]}]}']) {
+      localStorage.setItem(TEAM_KEY, broken);
+      loadTeam();
+      same(team.filter(m => m.name).length + cycle.length, 0);
+    }
   });
 
   // ===== 모드 1 =====
