@@ -227,7 +227,7 @@
 
     <div class="card" id="noteCard">
       <h2>기록 노트 <span id="noteCount" class="hint"></span></h2>
-      <div class="hint">여러 장비/연계 조합을 저장해서 비교하세요. H와 돌파 감소는 공통 적용됩니다.</div>
+      <div class="hint">여러 장비/연계 조합을 저장해서 비교하세요. H와 돌파 감소는 공통 적용됩니다. 기록은 이 브라우저에 저장됩니다.</div>
       <table>
         <thead>
           <tr><th>#</th><th>오퍼레이터</th><th>장비 구성</th><th>무기/기타</th><th>연계 횟수</th><th>총 효율</th><th>배틀스킬 횟수</th><th></th></tr>
@@ -865,7 +865,26 @@ function renderMode1Terms() { renderTermSteppers('mode1Terms', mode1TermCounts, 
 function renderMode2Terms() { renderTermSteppers('mode2Terms', mode2TermCounts, 'mode2'); }
 
 // ===== 기록 노트 =====
-let notes = [];
+// 자동 점검은 따로 저장해서 실제 기록을 건드리지 않는다
+const NOTE_KEY = location.search === '?check' ? 'endfield_notes_check' : 'endfield_notes';
+let notes = loadNotes();
+
+// 저장된 기록을 읽는다. 표에 그릴 수 없는 깨진 기록은 버린다.
+function loadNotes() {
+  try {
+    return JSON.parse(localStorage.getItem(NOTE_KEY)).filter(n =>
+      [n.name, n.equip].every(v => typeof v === 'string') &&
+      [n.weapon, n.other, n.y, n.gPct, n.b].every(Number.isFinite));
+  } catch { return []; }
+}
+
+// 기록이 바뀔 때마다 저장하고 표를 다시 그린다
+function updateNotes() {
+  try {
+    localStorage.setItem(NOTE_KEY, JSON.stringify(notes));
+  } catch { /* 저장이 막힌 브라우저에서는 새로고침 전까지만 유지된다 */ }
+  renderNotes();
+}
 
 function getEquipSummary() {
   const parts = [];
@@ -896,17 +915,17 @@ function saveNote() {
     b: B,
     formula: getFormulaText(),
   });
-  renderNotes();
+  updateNotes();
 }
 
 function deleteNote(idx) {
   notes.splice(idx, 1);
-  renderNotes();
+  updateNotes();
 }
 
 function clearNotes() {
   notes = [];
-  renderNotes();
+  updateNotes();
 }
 
 function renderNotes() {
@@ -924,13 +943,14 @@ function renderNotes() {
     const tr = document.createElement('tr');
     tr.innerHTML =
       `<td>${i + 1}</td>` +
-      `<td>${n.name}</td>` +
+      `<td></td>` +
       `<td style="text-align:left">${n.equip}</td>` +
       `<td>${n.weapon.toFixed(1)}% / ${n.other.toFixed(1)}%</td>` +
       `<td>${n.y}</td>` +
       `<td>${n.gPct.toFixed(2)}%</td>` +
       `<td><b>${n.b.toFixed(4)}회</b></td>` +
       `<td><span class="note-del" data-idx="${i}">삭제</span></td>`;
+    tr.cells[1].textContent = n.name; // 사용자가 쓴 글자는 HTML로 해석하지 않는다
     if (n.formula && n.formula !== 'H / (1 + G) ≤ 6.5B + 10Y') {
       tr.title = n.formula;
     }

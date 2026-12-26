@@ -1,6 +1,6 @@
 /* 자동 점검: 점검.html을 열면 실행된다. (index.html?check 와 같다)
  * 실제 화면의 버튼과 입력칸을 조작한 뒤 결과를 정답과 비교한다.
- * 저장된 프리셋(localStorage)은 건드리지 않는다.
+ * 저장된 프리셋과 기록 노트(localStorage)는 건드리지 않는다.
  *
  * 점검 추가 방법: 아래에 test('설명', () => { 조작; same(실제값, 정답); }); 을 넣는다.
  */
@@ -115,6 +115,32 @@
     input('coefB', 0);
     click('saveNoteBtn');
     same(el('noteBody').querySelectorAll('.note-del').length, 0);
+  });
+
+  test('기록 노트: 저장한 기록을 다시 불러온다', () => {
+    input('other1', 7);
+    click('saveNoteBtn');
+    notes = [];
+    notes = loadNotes();
+    renderNotes();
+    same(noteCell(5), '7.00%');
+  });
+  test('기록 노트: 삭제한 기록은 다시 불러와도 없다', () => {
+    click('saveNoteBtn');
+    el('noteBody').querySelector('.note-del').click();
+    same(loadNotes().length, 0);
+  });
+  test('기록 노트: 저장된 내용이 깨져 있으면 빈 목록으로 시작한다', () => {
+    for (const broken of ['{깨짐', '{}', '[null]', '[{"name":"가"}]']) {
+      localStorage.setItem(NOTE_KEY, broken);
+      same(loadNotes().length, 0);
+    }
+    localStorage.removeItem(NOTE_KEY);
+  });
+  test('기록 노트: 이름에 < 기호가 있어도 그대로 보인다', () => {
+    input('opName', '<b>로시</b>');
+    click('saveNoteBtn');
+    same(noteCell(1), '<b>로시</b>');
   });
 
   // ===== 추가 항 =====
