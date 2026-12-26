@@ -152,6 +152,11 @@ with pdfplumber.open(sys.argv[1]) as pdf:
                     talent, stage = {'이름': it.split('이름/')[1], '종류': '오퍼레이터 재능', '단계': {}}, None
                     talents.append(talent)
             elif section.startswith('3.2.'):
+                broken = re.fullmatch(r'=+ (.+?) =+', it)  # 문서 편집 실수로 "==== 일반 공격 ====" / "공격"처럼 나온 제목
+                if broken:
+                    it = broken[1]
+                elif skill and skill['이름'] is None and it == '공격':
+                    continue
                 if 111 < x < 114 and it in SKILLS and skill is None:
                     skill = skills[SKILLS[it]] = {'이름': None, '표기': [], '설명': [], '값': []}
                 elif skill is None:

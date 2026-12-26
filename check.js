@@ -73,10 +73,16 @@
     same(first({ 궁극기게이지: 100, 연계회복량: 20 }), '연계회복량은(는) 없는 항목입니다');
     same(first({ 궁극기게이지: 100, 특수효과: [effect] }), '');
     same(first({ 궁극기게이지: 100, 특수효과: [{ ...effect, 발동: '배틀' }] }),
-      "특수효과의 발동은 '배틀스킬' 또는 '연계스킬'이어야 합니다");
+      "특수효과의 발동은 '배틀스킬', '연계스킬', '기타' 중 하나여야 합니다");
     same(first({ 궁극기게이지: 100, 특수효과: [{ ...effect, 잠재1: { 회복: 1 } }] }), '회복은(는) 없는 항목입니다');
     same(first({ 궁극기게이지: 100, 특수효과: [{ 이름: '나', 발동: '배틀스킬' }] }),
       '특수효과에는 스킬게이지반환, 스킬게이지추가소모, 궁극기회복 중 하나가 있어야 합니다');
+  });
+  test('데이터: 팀궁충과 직군에 잘못 적은 이름을 알려준다', () => {
+    const team = 직군 => operatorProblems('가', { 계산: { 궁극기게이지: 100, 팀궁충: { 이름: '나', 직군, 궁극기충전효율: 7 } } }).length;
+    same(team(['가드']), 0);
+    same(team(['가트']), 1);
+    same(operatorProblems('가', { 정보: { 속성: '물리', 직군: '가트' }, 계산: { 궁극기게이지: 100 } }).length, 1);
   });
   test('데이터: 최대에는 숫자나 제한없음만 적을 수 있다', () => {
     const limit = 최대 => operatorProblems('가', { 계산: { 궁극기게이지: 100, 특수효과: [{ 이름: '나', 발동: '배틀스킬', 최대, 궁극기회복: 4 }] } }).length;
@@ -265,6 +271,61 @@
     loadTeam(); // 저장한 개수를 그대로 불러온다
     same(need(0), '98.02%');
   });
+  // 아래 세 가지는 나무위키 해설의 계산 예와 같은 답이 나와야 한다
+  test('모드 0: 안탈의 필요 궁충이 문서의 계산 예와 같다', () => {
+    withBase('안탈', 2);
+    use(0, 'battle', 'battle', 'battle', 'battle', 'battle', 'battle', 'combo');
+    same(need(0), '83.67%'); // 문서: 6 배틀 1 연계 183.7%
+    use(0, 'combo');
+    same(need(0), '52.54%'); // 문서: 6 배틀 2 연계 152.6%
+  });
+  test('모드 0: 에스텔라의 필요 궁충이 문서의 계산 예와 같다', () => {
+    withBase('에스텔라');
+    same(skillButton(0, 'event-x'), null); // 동결 회복은 잠재 5단계부터
+    potential(0, 5);
+    use(0, 'battle', 'battle', 'battle', 'combo', 'event-x');
+    same(steps().endsWith('에스텔라 동결 부여'), true);
+    same(need(0), '82.61%'); // 문서: 182.7
+    stepButton(0, 'w').click();
+    same(need(0), '87.92%'); // 문서: 188
+    loadTeam(); // 저장한 뒤에도 남는다
+    same(need(0), '87.92%');
+    potential(0, 4); // 효과가 없는 단계로 내리면 단계도 사라진다
+    same(steps().includes('동결 부여'), false);
+  });
+  test('모드 0: 질베르타의 재능만큼 가드, 캐스터, 서포터의 필요 궁충이 줄어든다', () => {
+    pick(0, '질베르타');
+    pick(1, '여풍');
+    pick(2, '아크라이트');
+    use(0, 'battle', 'battle', 'battle', 'battle', 'combo');
+    same(need(0), '143.00%'); // 문서: 90 / 36 = 250%, 그중 7%는 재능
+    same(need(1), '239.15%'); // 90 / 26 - 1 - 7%
+    same(need(2), '246.15%'); // 뱅가드는 그대로
+    potential(0, 3);
+    same(need(1), '234.15%');
+    same(text('teamResult').includes('전달자의 노래 +12%'), true);
+  });
+  test('모드 0: 알레쉬는 직접 동결시키면 더 많이 회복한다', () => {
+    withBase('알레쉬', 4);
+    use(0, 'battle', 'battle', 'battle', 'combo');
+    stepButton(0, 'w').click();
+    same(need(0), '104.82%'); // 85 / (19.5 + 10 + 12)
+    use(0, 'event-x');
+    same(need(0), '86.81%'); // 4 더
+  });
+  test('모드 0: 울프가드는 아츠 이상을 소모하면 스킬게이지를 반환한다', () => {
+    withBase('울프가드');
+    use(0, 'battle');
+    stepButton(0, 'w').click();
+    same(need(1), '1609.40%'); // 100 / 5.85
+    potential(0, 2);
+    same(need(1), '1823.08%'); // 100 / 5.2
+  });
+  test('모드 0: 아크라이트의 연계스킬은 5를 회복한다', () => {
+    withBase('아크라이트');
+    use(0, 'combo');
+    same(need(0), '1700.00%'); // 90 / 5
+  });
   test('모드 0: 리노는 스킬게이지 25를 쓰고, 연계스킬로 20을 회복한다', () => {
     withBase('리노');
     use(0, 'battle', 'combo');
@@ -428,7 +489,7 @@
   });
   const documented = () => [...el('opInfoSelect').options].map(o => o.value);
   test('오퍼레이터 정보: 스킬 4개, 재능, 잠재능력 5단계가 모두 나온다', () => {
-    same(documented().join(), '결(지혜),관리자,로시,리노,명하,미미노,사,스노우샤인,아델리아,아비웨나,아케쿠리,탕탕');
+    same(documented().join(), '결(지혜),관리자,로시,리노,명하,미미노,사,스노우샤인,아델리아,아비웨나,아케쿠리,아크라이트,안탈,알레쉬,에스텔라,엠버,여풍,울프가드,자이히,진천우,질베르타,탕탕');
     for (const name of documented()) {
       choose('opInfoSelect', name);
       const shown = text('opInfo');

@@ -145,8 +145,8 @@
   .btn:disabled { opacity: 0.4; cursor: default; }
   .btn[aria-pressed=true] { background: var(--accent); color: #1A1D20; border-color: var(--accent); font-weight: 600; }
   .skill-row { margin-bottom: 14px; }
-  .skill-btns { display: flex; gap: 6px; margin-top: 4px; }
-  .skill-btns .btn { flex: 1; padding: 10px 4px; }
+  .skill-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 4px; }
+  .skill-btns .btn { padding: 10px 4px; }
   #cycleList { list-style: none; margin: 0 0 12px; padding: 0; }
   .step { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
   .step-num { min-width: 20px; color: var(--muted); text-align: right; }
@@ -444,7 +444,7 @@ function operatorProblems(name, op) {
 
   checkKeys(op, ['정보', '계산', ...SKILL_SECTIONS.map(([key]) => key), '재능', '잠재능력']);
   if (!op.계산) { bad('계산 항목이 빠졌습니다'); return problems; }
-  checkKeys(op.계산, ['궁극기게이지', '연계회복', '배틀소모', '특수효과', '팀효과', '확인필요', ...POTENTIAL_KEYS]);
+  checkKeys(op.계산, ['궁극기게이지', '연계회복', '배틀소모', '특수효과', '팀효과', '팀궁충', '확인필요', ...POTENTIAL_KEYS]);
   if (op.계산.궁극기게이지 === undefined) bad('궁극기게이지 값이 빠졌습니다');
   checkNumbers(op.계산, ['궁극기게이지', '연계회복', '배틀소모']);
   checkPotentials(op.계산, ['궁극기게이지감소']);
@@ -458,9 +458,9 @@ function operatorProblems(name, op) {
     checkNumbers(e, e.최대 === NO_LIMIT ? EFFECT_VALUES : values);
     checkPotentials(e, values);
     if (!e.이름) bad('특수효과의 이름이 빠졌습니다');
-    if (!['배틀스킬', '연계스킬'].includes(e.발동)) bad("특수효과의 발동은 '배틀스킬' 또는 '연계스킬'이어야 합니다");
+    if (!['배틀스킬', '연계스킬', EVENT].includes(e.발동)) bad(`특수효과의 발동은 '배틀스킬', '연계스킬', '${EVENT}' 중 하나여야 합니다`);
     if (EFFECT_VALUES.every(k => e[k] === undefined && !POTENTIAL_KEYS.some(p => e[p]?.[k]))) bad('특수효과에는 스킬게이지반환, 스킬게이지추가소모, 궁극기회복 중 하나가 있어야 합니다');
-    if (e.발동 === '연계스킬' && (e.스킬게이지반환 ?? e.스킬게이지추가소모) !== undefined) bad("스킬게이지반환과 스킬게이지추가소모는 발동이 '배틀스킬'일 때만 쓸 수 있습니다");
+    if (e.발동 !== '배틀스킬' && (e.스킬게이지반환 ?? e.스킬게이지추가소모) !== undefined) bad("스킬게이지반환과 스킬게이지추가소모는 발동이 '배틀스킬'일 때만 쓸 수 있습니다");
   }
   for (const e of op.계산.팀효과 ?? []) {
     checkKeys(e, ['이름', '설명', '속성', '스킬게이지반환', ...POTENTIAL_KEYS]);
@@ -469,8 +469,18 @@ function operatorProblems(name, op) {
     if (!e.이름 || e.스킬게이지반환 === undefined) bad('팀효과의 이름과 스킬게이지반환을 적어야 합니다');
     if (!isTexts(e.속성) || !e.속성.every(x => ELEMENTS.includes(x))) bad(`팀효과의 속성은 ${ELEMENTS.join(', ')} 중에서 [ ] 안에 적어야 합니다`);
   }
+  const boost = op.계산.팀궁충;
+  if (boost) {
+    checkKeys(boost, ['이름', '설명', '직군', '궁극기충전효율', ...POTENTIAL_KEYS]);
+    checkNumbers(boost, ['궁극기충전효율']);
+    checkPotentials(boost, ['궁극기충전효율']);
+    if (!boost.이름 || boost.궁극기충전효율 === undefined) bad('팀궁충의 이름과 궁극기충전효율을 적어야 합니다');
+    if (!isTexts(boost.직군) || !boost.직군.every(x => CLASSES.includes(x))) bad(`팀궁충의 직군은 ${CLASSES.join(', ')} 중에서 [ ] 안에 적어야 합니다`);
+  }
   if (op.계산.확인필요 && !isTexts(op.계산.확인필요)) bad('확인필요는 [ ] 안에 따옴표로 감싼 글자로 적어야 합니다');
   if (op.정보 && !ELEMENTS.includes(op.정보.속성)) bad(`정보의 속성은 ${ELEMENTS.join(', ')} 중 하나여야 합니다`);
+
+  if (op.정보?.직군 !== undefined && !CLASSES.includes(op.정보.직군)) bad(`정보의 직군은 ${CLASSES.join(', ')} 중 하나여야 합니다`);
 
   for (const [key] of SKILL_SECTIONS) {
     const skill = op[key];
@@ -513,6 +523,8 @@ function showDataError(lines) {
 const TERM_NAMES = 'wxyz'; // 추가 회복 항의 이름
 const NO_LIMIT = '제한없음'; // 특수효과의 최대에 숫자 대신 적는 말
 const EFFECT_VALUES = ['스킬게이지반환', '스킬게이지추가소모', '궁극기회복'];
+const EVENT = '기타'; // 본인의 스킬과 따로 발동하는 특수효과의 발동
+const CLASSES = ['가드', '캐스터', '서포터', '뱅가드', '디펜더', '스트라이커'];
 const ELEMENTS = ['물리', '열기', '냉기', '전기', '자연'];
 const MAX_POTENTIAL = 5;
 const POTENTIAL_KEYS = Array.from({ length: MAX_POTENTIAL }, (_, i) => `잠재${i + 1}`);
@@ -558,10 +570,15 @@ for (const name of OPERATOR_FILES) {
       name: TERM_NAMES[i], label: e.이름, memo: e.설명 ?? '', trigger: e.발동, byLevel: byLevel(e, effect),
     })),
     element: OPERATORS[name].정보?.속성,
+    job: OPERATORS[name].정보?.직군,
     // 다른 팀원의 배틀스킬에도 적용되는 효과
     teamTerms: (calc.팀효과 ?? []).map(e => ({
       coef: 0, refund: 0, cost: 0, max: 1, ...effect(e),
       name: '팀:' + name, label: e.이름, memo: e.설명 ?? '', trigger: '배틀스킬', elements: e.속성, byLevel: byLevel(e, effect),
+    })),
+    // 팀에 있기만 하면 정해진 직군의 궁충을 올리는 효과
+    teamBoosts: (calc.팀궁충 ? [calc.팀궁충] : []).map(e => ({
+      label: e.이름, memo: e.설명 ?? '', jobs: e.직군, pct: e.궁극기충전효율, byLevel: byLevel(e, p => ({ pct: p.궁극기충전효율 })),
     })),
     unsure: calc.확인필요 ?? [],
     // 잠재능력을 정리한 오퍼레이터는 돌파 감소를 직접 입력하는 대신 잠재 단계를 고른다
@@ -1056,17 +1073,19 @@ let cycle = [];
 // 잠재 단계까지 바뀐 값을 적용한 오퍼레이터
 function atPotential(op, level = 0) {
   const upTo = o => Object.assign({}, o, ...(o.byLevel || []).slice(0, level));
-  return { ...upTo(op), terms: (op.terms || []).map(upTo), teamTerms: (op.teamTerms || []).map(upTo) };
+  return { ...upTo(op), terms: (op.terms || []).map(upTo), teamTerms: (op.teamTerms || []).map(upTo), teamBoosts: (op.teamBoosts || []).map(upTo) };
 }
 
 // 팀원마다 잠재 단계와 다른 팀원이 주는 효과까지 적용한 값. { 이름: 오퍼레이터 }
 function teamOps(members, presets) {
   const list = members.filter(m => m.name).map(m => [m.name, atPotential(presets[m.name], m.potential)]);
   const shared = list.flatMap(([, op]) => op.teamTerms);
+  const boosts = list.flatMap(([, op]) => op.teamBoosts);
   return Object.fromEntries(list.map(([name, op]) => [name, {
     ...op,
     // 지금 잠재 단계에서 아무 효과가 없는 항은 뺀다 (화면에서 만든 프리셋의 항은 trigger가 없다)
     terms: [...op.terms, ...shared.filter(t => t.elements.includes(op.element))].filter(t => !t.trigger || t.coef || t.refund || t.cost),
+    boosts: boosts.filter(b => b.jobs.includes(op.job)),
   }]));
 }
 
@@ -1094,7 +1113,10 @@ function calcTeam(members, steps, presets) {
       for (const t of op.terms) r.special += countTerm(s, t) * t.coef;
     }
     r.total = r.battle + r.combo + r.special;
-    r.reqPct = r.total > 0 ? Math.max(0, r.h / r.total - 1) * 100 : r.h > 0 ? null : 0; // null: 계산 불가
+    // 팀원의 재능으로 받는 궁충을 뺀, 본인의 무기와 장비로 채울 궁충
+    r.boosts = op.boosts;
+    const boost = op.boosts.reduce((sum, b) => sum + b.pct, 0);
+    r.reqPct = r.total > 0 ? Math.max(0, (r.h / r.total - 1) * 100 - boost) : r.h > 0 ? null : 0; // null: 계산 불가
     return r;
   });
 }
@@ -1102,6 +1124,7 @@ function calcTeam(members, steps, presets) {
 // 이 기술로 발동할 수 있는 추가 회복 (화면에서 만든 프리셋은 발동 기술을 모르므로 둘 다 허용)
 function stepTerms(op, skill) {
   if (skill === 'ult') return [];
+  if (skill === 'event') return (op.terms || []).filter(t => t.trigger === EVENT);
   return (op.terms || []).filter(t => !t.trigger || t.trigger === SKILL_LABEL[skill]);
 }
 
@@ -1120,7 +1143,10 @@ function cleanTeam(rawTeam, rawCycle) {
   const resolved = teamOps(team, ops);
   const ultUsed = new Set();
   cycle = rawCycle.filter(s => {
-    if (!s || !names.has(s.name) || !Object.hasOwn(SKILL_LABEL, s.skill)) return false;
+    if (!s || !names.has(s.name)) return false;
+    // 기타 효과는 지금 잠재 단계에 있는 것만 남긴다
+    if (s.skill === 'event') return Array.isArray(s.terms) && stepTerms(resolved[s.name], 'event').some(t => s.terms.includes(t.name));
+    if (!Object.hasOwn(SKILL_LABEL, s.skill)) return false;
     if (s.skill !== 'ult') return true;
     return !ultUsed.has(s.name) && ultUsed.add(s.name);
   }).map(s => ({
@@ -1230,10 +1256,17 @@ function renderSkillButtons(ops) {
       b.disabled = skill === 'ult' && cycle.some(s => s.name === m.name && s.skill === 'ult');
       buttons.append(b);
     }
+    for (const t of stepTerms(ops[m.name], 'event')) { // 본인의 스킬과 따로 발동하는 회복
+      buttons.append(makeButton('+ ' + t.label, { slot, skill: 'event-' + t.name }, () => {
+        cycle.push({ name: m.name, skill: 'event', terms: [t.name] });
+        updateTeam();
+      }));
+    }
     row.append(buttons);
     for (const t of ops[m.name].terms) {
       row.append(make('div', 'hint', `${termEffect(t)}: ${t.memo || '조건 설명 없음'}`));
     }
+    for (const b of ops[m.name].boosts) row.append(make('div', 'hint', `${b.label} 궁충 +${b.pct}%: ${b.memo}`));
     for (const u of ops[m.name].unsure || []) row.append(make('div', 'hint unsure', '확인 필요: ' + u));
     rows.push(row);
   });
@@ -1247,7 +1280,7 @@ function termEffect(t) {
   const each = t.max > 1 ? '마다' : '';
   if (t.refund) texts.push(`${t.label}${each} 스킬게이지 ${t.refund} 반환`);
   if (t.cost) texts.push(`${t.label}${each} 스킬게이지 ${t.cost} 추가 소모`);
-  if (t.coef || !(t.refund || t.cost)) texts.push(t.max > 1 ? `${t.label}마다 추가 +${t.coef}` : `추가 +${t.coef}`);
+  if (t.coef || !(t.refund || t.cost)) texts.push(t.max > 1 || t.trigger === EVENT ? `${t.label}${each} 추가 +${t.coef}` : `추가 +${t.coef}`);
   return texts.join(', ');
 }
 
@@ -1255,8 +1288,11 @@ function renderCycle(ops) {
   document.getElementById('clearCycleBtn').classList.toggle('hidden', cycle.length === 0);
   document.getElementById('cycleList').replaceChildren(...cycle.map((s, i) => {
     const li = make('li', 'step' + (s.skill === 'ult' ? ' step-ult' : ''));
-    li.append(make('span', 'step-num', i + 1), make('span', 'step-name', `${s.name} ${SKILL_LABEL[s.skill]}`));
-    for (const t of stepTerms(ops[s.name], s.skill)) {
+    const terms = stepTerms(ops[s.name], s.skill);
+    const event = s.skill === 'event' && terms.find(t => s.terms.includes(t.name));
+    li.append(make('span', 'step-num', i + 1), make('span', 'step-name', `${s.name} ${event ? event.label : SKILL_LABEL[s.skill]}`));
+    if (event) li.append(make('span', 'hint', `+${event.coef}`));
+    else for (const t of terms) {
       const setCount = n => () => {
         s.terms = [...s.terms.filter(x => x !== t.name), ...Array(n).fill(t.name)];
         updateTeam();
@@ -1315,6 +1351,7 @@ function renderTeamResult(ops) {
       make('div', '', r.name),
       make('div', 'big', r.reqPct === null ? '계산 불가' : r.reqPct.toFixed(2) + '%'),
       make('div', 'small', `게이지 ${n(r.h)} · 회복 ${n(r.total)} (배틀 ${n(r.battle)} + 연계 ${n(r.combo)} + 추가 ${n(r.special)})`),
+      ...r.boosts.map(b => make('div', 'small', `${b.label} +${b.pct}%를 뺀 값`)),
       make('div', 'small', r.usesUlt ? '궁극기 앞까지의 회복 기준' : '사이클 전체 회복 기준 (궁극기 없음)'));
     return card;
   });
