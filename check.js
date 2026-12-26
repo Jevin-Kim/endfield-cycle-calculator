@@ -86,11 +86,12 @@
   });
 
   // ===== 모드 0 =====
-  test('모드 0: 배틀 6회, 로시 연계 1회, 추가 회복 2회 → 39.24%', () => {
+  test('모드 0: 배틀 6회, 로시 연계 1회(2회 발동), 추가 회복 2회 → 39.24%', () => {
     pick(0, '로시');
     use(0, 'battle', 'battle', 'combo', 'battle', 'battle', 'battle', 'battle');
     stepButton(0, 'w').click();
     stepButton(1, 'w').click();
+    stepButton(2, 'x').click();
     same(need(0), '39.24%');
   });
   test('모드 0: 궁극기 뒤의 회복은 세지 않는다 → 66.67%', () => {
@@ -98,6 +99,7 @@
     use(0, 'battle', 'battle', 'combo', 'battle', 'battle', 'ult', 'battle', 'battle');
     stepButton(0, 'w').click();
     stepButton(1, 'w').click();
+    stepButton(2, 'x').click();
     same(need(0), '66.67%');
   });
   test('모드 0: 배틀은 팀 전체를, 연계와 추가 회복은 본인만 채운다', () => {
@@ -105,6 +107,7 @@
     pick(1, '기본');
     use(0, 'battle', 'combo');
     stepButton(0, 'w').click();
+    stepButton(1, 'x').click();
     use(1, 'battle', 'battle', 'combo');
     same(need(0), '122.22%'); // 110 / (19.5 + 20 + 10)
     same(need(1), '238.98%'); // 100 / (19.5 + 10)
@@ -114,14 +117,22 @@
     pick(1, '기본');
     use(1, 'combo', 'ult');
     use(0, 'combo', 'combo');
-    same(need(0), '175.00%'); // 110 / 40
+    same(need(0), '450.00%'); // 110 / 20
     same(need(1), '900.00%'); // 100 / 10
   });
   test('모드 0: 회복이 없으면 계산 불가, 충분하면 0%', () => {
     pick(0, '로시');
     same(need(0), '계산 불가');
-    use(0, 'combo', 'combo', 'combo', 'combo', 'combo', 'combo');
+    use(0, ...Array(12).fill('combo'));
     same(need(0), '0.00%');
+  });
+  test('모드 0: 로시의 연계스킬은 발동할 때마다 10씩, 두 번까지 회복한다', () => {
+    pick(0, '로시');
+    use(0, 'combo');
+    same(need(0), '1000.00%'); // 110 / 10
+    stepButton(0, 'x').click();
+    same(need(0), '450.00%'); // 110 / 20
+    same(stepButton(0, 'w'), null); // 울프팀의 진주는 배틀스킬에서만 발동한다
   });
   test('모드 0: 돌파 감소 10%를 적용한다', () => {
     pick(0, '기본');
@@ -301,7 +312,7 @@
     same(document.querySelectorAll('#customTerms .term-row').length, 0);
     choose('opPresetSelect', '로시'); // 잠재 1단계부터 반환한다
     same(text('opMessage'), '로시의 스킬게이지 반환은 모드 0에서만 계산합니다.');
-    same(document.querySelectorAll('#customTerms .term-row').length, 1);
+    same(document.querySelectorAll('#customTerms .term-row').length, 2);
     choose('opPresetSelect', '기본');
     same(text('opMessage'), '');
   });
@@ -411,6 +422,7 @@
     use(0, 'battle', 'battle', 'combo', 'battle', 'battle', 'battle', 'battle');
     stepButton(0, 'w').click();
     stepButton(1, 'w').click();
+    stepButton(2, 'x').click();
     click('tabGear');
     el('gearTargets').querySelector('[data-target="로시"]').click();
     same(text('gearReq'), '39.24%');
@@ -470,10 +482,11 @@
     for (let i = 0; i < 3; i++) click('y1Up');
     same(text('bResult'), '9.7628회');
   });
-  test('모드 5: 로시, 연계 1회, w 2회 → 10.7692회', () => {
+  test('모드 5: 로시, 연계 1회(2회 발동), w 2회 → 10.7692회', () => {
     choose('opPresetSelect', '로시');
     while (+el('mode5Terms').querySelector('.val').textContent > 0) termButton('mode5', 'down', 'w').click();
     click('y1Up');
+    termButton('mode5', 'up', 'x').click();
     termButton('mode5', 'up', 'w').click();
     termButton('mode5', 'up', 'w').click();
     same(text('bResult'), '10.7692회');
