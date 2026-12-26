@@ -169,6 +169,19 @@
     potential(0, 4);
     same(need(0), '287.34%'); // 76.5 / 19.75
   });
+  test('모드 0: 로시는 잠재 1단계부터 추가 회복과 함께 스킬게이지 10을 반환한다', () => {
+    pick(0, '로시');
+    pick(1, '기본');
+    use(0, 'battle');
+    stepButton(0, 'w').click();
+    same(need(0), '566.67%'); // 110 / (6.5 + 10)
+    same(need(1), '1438.46%'); // 100 / 6.5
+    potential(0, 1);
+    same(need(0), '594.01%'); // 110 / (5.85 + 10)
+    same(need(1), '1609.40%'); // 100 / 5.85
+    potential(0, 4);
+    same(need(0), '489.91%'); // 93.5 / 15.85
+  });
   test('모드 0: 잠재 단계와 소모한 와류 수를 다시 불러온다', () => {
     pick(0, '탕탕');
     potential(0, 4);
@@ -286,7 +299,10 @@
     choose('opPresetSelect', '탕탕');
     same(text('opMessage'), '탕탕의 스킬게이지 반환은 모드 0에서만 계산합니다.');
     same(document.querySelectorAll('#customTerms .term-row').length, 0);
-    choose('opPresetSelect', '로시');
+    choose('opPresetSelect', '로시'); // 잠재 1단계부터 반환한다
+    same(text('opMessage'), '로시의 스킬게이지 반환은 모드 0에서만 계산합니다.');
+    same(document.querySelectorAll('#customTerms .term-row').length, 1);
+    choose('opPresetSelect', '기본');
     same(text('opMessage'), '');
   });
 
@@ -302,18 +318,25 @@
     same(infoValue('사격 피해 배율'), '180%');
     same(infoValue('와류마다 스킬 게이지 반환'), '20');
   });
+  const documented = () => [...el('opInfoSelect').options].map(o => o.value);
   test('오퍼레이터 정보: 스킬 4개, 재능, 잠재능력 5단계가 모두 나온다', () => {
-    choose('opInfoSelect', '탕탕');
-    const shown = text('opInfo');
-    const { 일반공격, 배틀스킬, 연계스킬, 궁극기, 재능, 잠재능력 } = OPERATORS['탕탕'];
-    const all = [일반공격, 배틀스킬, 연계스킬, 궁극기, ...재능, ...잠재능력];
-    same(all.length, 12);
-    same(all.filter(x => ![x.이름, ...(x.설명 ?? Object.values(x.단계).flat())].every(t => shown.includes(t))).map(x => x.이름).join(), '');
+    same(documented().join(), '로시,탕탕');
+    for (const name of documented()) {
+      choose('opInfoSelect', name);
+      const shown = text('opInfo');
+      const { 일반공격, 배틀스킬, 연계스킬, 궁극기, 재능, 잠재능력 } = OPERATORS[name];
+      same(잠재능력.length, 5);
+      const all = [일반공격, 배틀스킬, 연계스킬, 궁극기, ...재능, ...잠재능력];
+      same(all.filter(x => ![x.이름, ...(x.설명 ?? Object.values(x.단계).flat())].every(t => shown.includes(t))).map(x => x.이름).join(), '');
+    }
   });
   test('오퍼레이터 정보: 계산에 쓰는 값이 원문 수치와 같다', () => {
-    const { 계산, 배틀스킬, 궁극기 } = OPERATORS['탕탕'];
-    same(궁극기.표기[0], `필요한 궁극기 게이지: ${계산.궁극기게이지}`);
-    same(배틀스킬.표기[0], `스킬 게이지 소모: ${계산.배틀소모}`);
+    for (const name of documented()) {
+      const { 계산, 배틀스킬, 궁극기 } = OPERATORS[name];
+      same(궁극기.표기[0].split(': ')[1], String(계산.궁극기게이지));
+      same(배틀스킬.표기[0], `스킬 게이지 소모: ${계산.배틀소모 ?? DEFAULTS.배틀소모}`);
+    }
+    const { 계산, 배틀스킬 } = OPERATORS['탕탕'];
     same(배틀스킬.수치['와류마다 스킬 게이지 반환'], String(계산.특수효과[0].스킬게이지반환));
   });
 

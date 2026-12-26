@@ -744,7 +744,7 @@ function loadOpPreset(name) {
   document.getElementById('coefY').value = p.coefY;
   // 추가 항 복원
   document.getElementById('customTerms').innerHTML = '';
-  const refunds = (p.terms || []).some(t => t.refund);
+  const refunds = (p.terms || []).some(t => [t, ...(t.byLevel || [])].some(v => v.refund));
   showOpMessage(refunds ? `${name}의 스킬게이지 반환은 모드 0에서만 계산합니다.` : '');
   for (const t of (p.terms || []).filter(t => t.coef || !t.refund)) {
     addTerm();
