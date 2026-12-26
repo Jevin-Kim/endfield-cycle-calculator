@@ -13,9 +13,9 @@
   const check = (id, on) => { if (el(id).checked !== on) click(id); };
   const pressPreset = name => document.querySelector(`[data-preset="${name}"]`).click();
 
-  const GEAR = ['top', 'glove', 'part1', 'part2'];
-  const ALL = ['weapon', ...GEAR];
-  const gearTypes = () => GEAR.map(id => el(id + 'Type').value).join(' ');
+  const SLOT_IDS = ['top', 'glove', 'part1', 'part2'];
+  const ALL = ['weapon', ...SLOT_IDS];
+  const gearTypes = () => SLOT_IDS.map(id => el(id + 'Type').value).join(' ');
   const termNames = () => [...document.querySelectorAll('.term-label')].map(e => e.textContent).join(' ');
   const removeTerm = name => document.querySelector(`.term-del[data-name="${name}"]`).click();
   const termButton = (mode, dir, name) => el(mode + 'Terms').querySelector(`[data-term-${dir}="${name}"]`);
@@ -173,7 +173,118 @@
     }
   });
 
-  // ===== 모드 1 =====
+  // ===== 새 모드 1: 장비 추천 =====
+  // 계산 점검용 가짜 장비 (data/gear.js를 고쳐도 결과가 바뀌지 않게)
+  const testSets = { '가': { 효과: [] }, '나': { 궁충: 10, 효과: [] } };
+  const testGear = {
+    '가 옷': { 세트: '가', 부위: '방어구', 레벨: 70, 옵션: [] },
+    '가 효율옷': { 세트: '가', 부위: '방어구', 레벨: 70, 궁충: [10, 11, 12, 13], 옵션: [] },
+    '가 장갑': { 세트: '가', 부위: '장갑', 레벨: 70, 옵션: [] },
+    '가 효율부품': { 세트: '가', 부위: '부품', 레벨: 70, 궁충: [20, 22, 24, 26], 옵션: [] },
+    '나 옷': { 세트: '나', 부위: '방어구', 레벨: 60, 옵션: [] },
+    '나 장갑': { 세트: '나', 부위: '장갑', 레벨: 60, 옵션: [] },
+    '나 부품': { 세트: '나', 부위: '부품', 레벨: 60, 옵션: [] },
+    '단일 부품 A': { 부위: '부품', 레벨: 70, 궁충: [21, 23, 25, 27], 옵션: [] },
+    '단일 부품 B': { 부위: '부품', 레벨: 70, 궁충: [21, 23, 25, 27], 옵션: [] },
+  };
+  const recommend = o => recommendGear({ set: '', extra: 0, maxForge: 3, ...o }, testGear, testSets);
+  const describe = c => c.slots.map(x => x.value ? `${x.names.join('/')} ${x.level}` : x.inSet ? '세트' : '자유').join(', ');
+
+  test('장비 데이터: 데이터 파일에 잘못된 내용이 없다', () => {
+    same(gearProblems(GEAR, SETS).join(', '), '');
+  });
+  test('장비 데이터: 잘못 적은 내용을 알려준다', () => {
+    const ok = { 부위: '장갑', 레벨: 70, 옵션: [] };
+    const first = g => gearProblems({ '가': g }, {}).join();
+    same(first(ok), '');
+    same(first({ ...ok, 부위: '신발' }), "가: 부위는 '방어구', '장갑', '부품' 중 하나여야 합니다");
+    same(first({ ...ok, 세트: '없음' }), '가: 세트 목록에 "없음"이(가) 없습니다');
+    same(first({ ...ok, 궁충: [1, 2, 3] }), '가: 궁충은 0~3단조의 숫자 4개여야 합니다');
+    same(first({ ...ok, 옵션: undefined }), '가: 옵션은 [ ] 안에 따옴표로 감싼 글자로 적어야 합니다');
+    same(first({ ...ok, 궁충효율: 3 }), '가: 궁충효율은(는) 없는 항목입니다');
+  });
+  test('장비 데이터: Lv.70 장비의 궁충이 기존 수치표와 같다', () => {
+    const key = { 방어구: 'top', 장갑: 'glove', 부품: 'part' };
+    same(Object.entries(GEAR).filter(([, g]) => g.레벨 === 70 && g.궁충 &&
+      String(g.궁충) !== String(EQUIP_DATA[key[g.부위]][g.세트 ? 'set' : 'single'])).map(([n]) => n).join(), '');
+  });
+  test('장비 추천: 효율 장비가 적고 초과분이 적은 조합이 먼저 나온다', () => {
+    const [c] = recommend({ req: 26, set: '가' }).list;
+    same(c.slots.filter(x => x.value).length, 1);
+    same(c.total, 26);
+  });
+  test('장비 추천: 고른 세트가 항상 3개 이상이고 필요 궁충을 채운다', () => {
+    const { list } = recommend({ req: 50, set: '가' });
+    same(list.length > 0, true);
+    same(list.every(c => c.slots.filter(x => x.inSet).length >= 3 && c.total >= 50), true);
+  });
+  test('장비 추천: 세트효과의 궁충을 더한다', () => {
+    const [c] = recommend({ req: 10, set: '나' }).list;
+    same(c.total, 10);
+    same(c.slots.filter(x => x.value).length, 0);
+  });
+  test('장비 추천: 채울 수 없으면 최대 궁충을 알려준다', () => {
+    const r1 = recommend({ req: 40, set: '나' });
+    same(r1.list.length, 0);
+    same(r1.max, 37); // 세트효과 10 + 단일 부품 3단조 27
+    same(recommend({ req: 40, set: '나', maxForge: 0 }).max, 31);
+    same(recommend({ req: 40, set: '나', extra: 3 }).list.length > 0, true);
+  });
+  test('장비 추천: 같은 장비 구성은 단조가 가장 적은 것만 나온다', () => {
+    const list = recommend({ req: 33, set: '나' }).list.filter(c => describe(c).includes('단일 부품'));
+    same(list.map(describe).join(' | '), '세트, 세트, 단일 부품 A/단일 부품 B 1, 세트');
+  });
+  test('장비 추천: 세트를 고르지 않으면 모든 장비에서 찾는다', () => {
+    const { list, max } = recommend({ req: 27, set: '' });
+    same(max, 67); // 13 + 27 + 27
+    same(describe(list[0]), '자유, 자유, 단일 부품 A/단일 부품 B 3, 자유');
+  });
+  test('장비 추천 화면: 모드 0의 필요 궁충을 가져온다', () => {
+    pick(0, '로시');
+    use(0, 'battle', 'battle', 'combo', 'battle', 'battle', 'battle', 'battle');
+    stepButton(0, 'w').click();
+    stepButton(1, 'w').click();
+    click('tabGear');
+    el('gearTargets').querySelector('[data-target="로시"]').click();
+    same(text('gearReq'), '39.24%');
+  });
+  test('장비 추천 화면: 처음 열면 팀의 첫 오퍼레이터가 선택된다', () => {
+    gearTarget = null;
+    pick(1, '로시');
+    click('tabGear');
+    same(el('gearTargets').querySelector('[aria-pressed="true"]').textContent, '로시');
+  });
+  test('장비 추천 화면: 오퍼레이터마다 세트를 따로 기억한다', () => {
+    pick(0, '로시');
+    pick(1, '기본');
+    use(0, 'combo');
+    click('tabGear');
+    const target = name => el('gearTargets').querySelector(`[data-target="${name}"]`).click();
+    target('로시');
+    choose('gearSet', '청파');
+    target('기본');
+    choose('gearSet', '관문');
+    target('로시');
+    same(el('gearSet').value, '청파');
+  });
+  test('장비 추천 화면: 궁충을 직접 입력하고 무기를 더한다', () => {
+    click('tabGear');
+    el('gearTargets').querySelector('[data-target=""]').click();
+    input('gearReqInput', 56);
+    choose('gearSet', '통합 실전 훈련');
+    choose('gearWeaponType', '대');
+    choose('gearWeaponLevel', '8');
+    same(el('gearList').children.length, 3); // 무기 46 + 세트효과 10 = 56. 자유 칸은 방어구, 장갑, 부품 중 하나
+    same(el('gearList').querySelector('.big').textContent, '56.00%');
+  });
+  test('장비 목록: 세트, 부위, 옵션으로 거른다', () => {
+    choose('listSet', '청파');
+    choose('listPart', '장갑');
+    choose('listOption', '궁극기 충전 효율');
+    same([...document.querySelectorAll('#gearCards .slot-name')].map(e => e.textContent).join(), '청파 보호 장갑');
+  });
+
+  // ===== 구 모드 1 =====
   test('모드 1: H=100, 장비 없음 → 15.3846회', () => {
     same(text('bResult'), '15.3846회');
   });
@@ -217,7 +328,7 @@
     choose('weaponType', '대');
     choose('weaponLevel', '8');
     pressPreset('lv3');
-    same(GEAR.map(id => el(id + 'Level').value).join(' '), '3 3 3 3');
+    same(SLOT_IDS.map(id => el(id + 'Level').value).join(' '), '3 3 3 3');
     same(el('weaponLevel').value, '8');
   });
 

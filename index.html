@@ -107,6 +107,19 @@
     font-size: 0.78rem; color: var(--muted); line-height: 1.7;
   }
   .formula-legend .var { color: var(--accent); font-weight: 700; font-family: monospace; }
+  /* 새 모드 */
+  .tabs { flex-wrap: wrap; }
+  .tabs button { flex: 1 1 30%; line-height: 1.35; }
+  .tabs .old:not(.active) { opacity: 0.65; }
+  .combo { margin-top: 10px; }
+  .combo-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+  .combo-head .big { font-size: 1.15rem; font-weight: 700; color: var(--accent); }
+  .combo-row { display: flex; gap: 8px; padding: 5px 0; border-top: 1px solid var(--border); font-size: 0.88rem; }
+  .combo-part { flex: 0 0 52px; color: var(--muted); }
+  .combo-row details { flex: 1; }
+  .combo-eff, .combo-eff summary { color: var(--accent); }
+  .gear-line { padding: 4px 0; color: var(--text); }
+  .gear-option { font-size: 0.85rem; }
   /* 모드 0 */
   #dataError { border-color: #ff7b72; color: #ff7b72; white-space: pre-line; }
   .slot input[type=number] { margin-top: 4px; }
@@ -121,10 +134,7 @@
   .step-ult .step-name { color: var(--accent); font-weight: 600; }
   .step-tools { display: flex; gap: 4px; margin-left: auto; }
   .step-btn { width: 40px; height: 40px; padding: 0; }
-  @media (max-width: 480px) {
-    .tabs { flex-wrap: wrap; }
-    .tabs button { flex: 1 1 40%; }
-  }
+  @media (max-width: 480px) { .tabs button { padding: 8px 4px; font-size: 0.82rem; } }
 </style>
 </head>
 <body>
@@ -135,10 +145,12 @@
   <div class="card hidden" id="dataError"></div>
 
   <div class="tabs">
-    <button id="tab0" class="active">모드 0: 팀 &amp; 딜사이클</button>
-    <button id="tab1">모드 1: 필요 배틀스킬 횟수</button>
-    <button id="tab2">모드 2: 필요 효율 &amp; 장비 조합</button>
-    <button id="tab3">모드 3: 궁충값 → 장비 조합</button>
+    <button id="tab0" class="active">모드 0<br>팀 &amp; 딜사이클</button>
+    <button id="tabGear">모드 1<br>장비 추천</button>
+    <button id="tabList">장비 목록</button>
+    <button id="tab1" class="old">구 모드 1<br>배틀스킬 횟수</button>
+    <button id="tab2" class="old">구 모드 2<br>필요 효율</button>
+    <button id="tab3" class="old">구 모드 3<br>궁충값 검색</button>
   </div>
 
   <!-- 모드 0: 팀 편성, 딜사이클, 필요 궁충 -->
@@ -146,7 +158,7 @@
     <div class="card">
       <h2>팀 편성</h2>
       <div class="equip-grid" id="teamSlots"></div>
-      <div class="hint" style="margin-top:8px">목록에 없는 오퍼레이터는 data/operators.js에 추가하거나, 모드 1의 공통 입력에서 프리셋으로 저장하세요.</div>
+      <div class="hint" style="margin-top:8px">목록에 없는 오퍼레이터는 data/operators.js에 추가하거나, 구 모드 1의 공통 입력에서 프리셋으로 저장하세요.</div>
     </div>
     <div class="card">
       <h2>딜사이클</h2>
@@ -163,7 +175,82 @@
     </div>
   </div>
 
-  <!-- 공통 입력: 오퍼레이터 + 수식 (모드 1~3) -->
+  <!-- 새 모드 1: 장비 추천 -->
+  <div id="modeGear" class="hidden">
+    <div class="card">
+      <h2>장비 추천</h2>
+      <div class="preset-row" id="gearTargets"></div>
+      <div class="field" id="gearReqField" style="margin-bottom:12px">
+        <label for="gearReqInput">필요 궁충 (%)</label>
+        <input type="number" id="gearReqInput" min="0" step="any" value="0" />
+      </div>
+      <div class="result" style="margin:0 0 12px">
+        <div>필요 궁충</div>
+        <div class="big" id="gearReq">0%</div>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="gearSet">세트 (3개 이상 장착)</label>
+          <select id="gearSet"></select>
+        </div>
+        <div class="field">
+          <label for="gearMaxForge">가능한 단조</label>
+          <select id="gearMaxForge">
+            <option value="3">3단조까지</option>
+            <option value="2">2단조까지</option>
+            <option value="1">1단조까지</option>
+            <option value="0">단조 없음</option>
+          </select>
+        </div>
+      </div>
+      <div class="hint" id="gearSetInfo"></div>
+      <div class="row" style="margin-top:10px">
+        <div class="field">
+          <label for="gearWeaponType">무기 효율 옵션</label>
+          <select id="gearWeaponType">
+            <option value="none">없음</option>
+            <option value="대">대 (사명의 길 등)</option>
+            <option value="중">중 (밸런스형 5~6성)</option>
+            <option value="소">소 (4성 이하)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="gearWeaponLevel">무기 옵션 레벨</label>
+          <select id="gearWeaponLevel"></select>
+        </div>
+        <div class="field">
+          <label for="gearOther">기타 효율 (%)</label>
+          <input type="number" id="gearOther" min="0" step="any" value="0" />
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>추천 조합</h2>
+      <div class="hint">효율 장비가 적은 순 → 방어구 &gt; 장갑 &gt; 부품 → 세트 우선 → 초과분이 적은 순입니다. 단조는 필요한 만큼만 표시합니다.</div>
+      <div id="gearSummary" style="margin:8px 0"></div>
+      <div id="gearList"></div>
+      <div style="text-align:center; margin-top:10px">
+        <button class="btn hidden" id="gearMoreBtn"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 장비 목록 -->
+  <div id="modeList" class="hidden">
+    <div class="card">
+      <h2>장비 목록 <span id="gearCount" class="hint"></span></h2>
+      <div class="row">
+        <div class="field"><label for="listSet">세트</label><select id="listSet"></select></div>
+        <div class="field"><label for="listPart">부위</label><select id="listPart"></select></div>
+        <div class="field"><label for="listOption">옵션</label><select id="listOption"></select></div>
+      </div>
+      <div class="hint" id="listSetInfo"></div>
+      <div class="equip-grid" id="gearCards" style="margin-top:12px"></div>
+      <div class="hint" style="margin-top:12px">궁충 외의 옵션은 0단조 수치입니다. 출처: 나무위키 "명일방주: 엔드필드/장비" (CC BY-NC-SA 2.0 KR)</div>
+    </div>
+  </div>
+
+  <!-- 공통 입력: 오퍼레이터 + 수식 (구 모드 1~3) -->
   <div class="card hidden" id="commonCard">
     <h2>공통 입력 — 오퍼레이터 &amp; 사이클 수식</h2>
     <div class="row">
@@ -463,6 +550,7 @@
 
 <script src="data/operators.js"></script>
 <script src="data/equipment.js"></script>
+<script src="data/gear.js"></script>
 <script>
 /* 오퍼레이터와 장비 수치는 data 폴더의 파일에 있습니다. */
 
@@ -494,6 +582,22 @@ function dataProblems(operators) {
   return problems;
 }
 
+function gearProblems(gear, sets) {
+  const problems = [];
+  for (const [name, g] of Object.entries(gear)) {
+    const bad = msg => problems.push(`${name}: ${msg}`);
+    for (const k of Object.keys(g)) if (!['세트', '부위', '레벨', '궁충', '옵션', '메모'].includes(k)) bad(`${k}은(는) 없는 항목입니다`);
+    if (!['방어구', '장갑', '부품'].includes(g.부위)) bad("부위는 '방어구', '장갑', '부품' 중 하나여야 합니다");
+    if (g.세트 !== undefined && !Object.hasOwn(sets, g.세트)) bad(`세트 목록에 "${g.세트}"이(가) 없습니다`);
+    if (!Number.isFinite(g.레벨)) bad('레벨은 따옴표 없는 숫자여야 합니다');
+    if (g.궁충 !== undefined && !(Array.isArray(g.궁충) && g.궁충.length === 4 && g.궁충.every(v => Number.isFinite(v) && v > 0))) {
+      bad('궁충은 0~3단조의 숫자 4개여야 합니다');
+    }
+    if (!Array.isArray(g.옵션) || !g.옵션.every(o => typeof o === 'string')) bad('옵션은 [ ] 안에 따옴표로 감싼 글자로 적어야 합니다');
+  }
+  return problems;
+}
+
 function showDataError(lines) {
   const box = document.getElementById('dataError');
   box.classList.remove('hidden');
@@ -504,6 +608,7 @@ const TERM_NAMES = 'wxyz'; // 추가 회복 항의 이름
 
 for (const [file, ok] of [
   ['data/operators.js', typeof OPERATORS !== 'undefined' && typeof DEFAULTS !== 'undefined'],
+  ['data/gear.js', typeof GEAR !== 'undefined' && typeof SETS !== 'undefined'],
   ['data/equipment.js', typeof EQUIP_DATA !== 'undefined' && typeof WEAPON_DATA !== 'undefined'],
 ]) {
   if (ok) continue;
@@ -524,9 +629,12 @@ for (const [name, op] of Object.entries(OPERATORS)) {
     terms: (op.추가회복 ?? []).map((t, i) => ({ coef: t.회복량, name: TERM_NAMES[i], memo: t.설명 ?? '', trigger: t.발동 })),
   };
 }
-if (dataProblems(OPERATORS).length) {
-  showDataError(['data/operators.js에 고칠 곳이 있어 아래 오퍼레이터를 뺐습니다.', ...dataProblems(OPERATORS)]);
-}
+const problems = [
+  ...dataProblems(OPERATORS).map(p => 'operators.js - ' + p),
+  ...gearProblems(GEAR, SETS).map(p => 'gear.js - ' + p),
+];
+for (const name of Object.keys(GEAR)) if (gearProblems({ [name]: GEAR[name] }, SETS).length) delete GEAR[name];
+if (problems.length) showDataError(['data 폴더에 고칠 곳이 있어 아래 항목을 뺐습니다.', ...problems]);
 
 // 자동 점검은 따로 저장해서 실제 기록과 팀을 건드리지 않는다
 function storageKey(key) {
@@ -1389,28 +1497,265 @@ function renderTeamResult(ops) {
     ...(cards.length ? cards : [make('div', 'hint', '팀을 편성하면 결과가 나옵니다.')]));
 }
 
+// ===== 새 모드 1: 장비 추천 =====
+const PARTS = ['방어구', '장갑', '부품', '부품']; // 장착 칸 순서. 앞에 있을수록 효율 옵션을 먼저 단다.
+const SET_COUNT = 3; // 세트효과에 필요한 개수
+const GEAR_KEY = storageKey('endfield_gear');
+const GEAR_TOP_N = 10;
+let gearSettings = {}; // { 오퍼레이터 이름(직접 입력은 ''): { set, weaponType, weaponLevel, other, maxForge, req } }
+let gearTarget = null; // 고른 오퍼레이터 이름. ''은 직접 입력, null은 아직 고르지 않음
+let showAllGear = false;
+
+// 한 칸에 넣을 수 있는 선택지. 궁충이 같은 장비는 하나로 묶는다.
+// { part, inSet: 고른 세트인지, names, forges: 0~3단조 궁충(없으면 null), single: 단일 장비인지 }
+function gearChoices(part, set, gear) {
+  const choices = new Map();
+  for (const [name, g] of Object.entries(gear)) {
+    if (g.부위 !== part) continue;
+    const inSet = set !== '' && g.세트 === set;
+    if (!g.궁충 && !inSet) continue;
+    const key = [inSet, !g.세트, g.궁충].join('|');
+    if (!choices.has(key)) choices.set(key, { part, inSet, names: [], forges: g.궁충 || null, single: !g.세트 });
+    choices.get(key).names.push(name);
+  }
+  // 효율 장비를 앞에, 아무 장비나 넣어도 되는 자유 칸을 맨 뒤에 둔다
+  return [...choices.values()].sort((a, b) => !a.forges - !b.forges)
+    .concat({ part, inSet: false, names: [], forges: null, single: false });
+}
+
+// 필요 궁충(req)을 채우는 장비 조합을 찾는다. extra: 무기와 기타 효율의 합
+// 정렬: 효율 장비 개수 → 부위(방어구 > 장갑 > 부품) → 세트 우선 → 초과분
+function recommendGear({ req, set, extra, maxForge }, gear = GEAR, sets = SETS) {
+  const [tops, gloves, parts] = ['방어구', '장갑', '부품'].map(p => gearChoices(p, set, gear));
+  const base = extra + (sets[set]?.궁충 || 0);
+  const list = [];
+  let max = null;
+  for (const top of tops) for (const glove of gloves) for (let i = 0; i < parts.length; i++) for (let j = i; j < parts.length; j++) {
+    const picks = [top, glove, parts[i], parts[j]];
+    const setCount = picks.filter(c => c.inSet).length;
+    if (set !== '' && setCount < SET_COUNT) continue;
+    // 네 칸 모두 세트이면서 효율 없는 칸이 있으면, 그 칸을 자유로 둔 조합과 겹친다
+    if (setCount === 4 && picks.some(c => !c.forges)) continue;
+
+    max = Math.max(max ?? 0, picks.reduce((sum, c) => sum + (c.forges ? c.forges[maxForge] : 0), base));
+
+    // 필요 궁충을 채우는 가장 적은 단조. 같으면 초과분이 적은 것
+    let best = null;
+    const tryForge = (k, levels, forge, total) => {
+      if (k === picks.length) {
+        if (total + EPS < req) return;
+        if (!best || forge < best.forge || (forge === best.forge && total < best.total - EPS)) best = { levels: [...levels], forge, total };
+        return;
+      }
+      const f = picks[k].forges;
+      for (let lv = 0; lv <= (f ? maxForge : 0); lv++) {
+        levels[k] = lv;
+        tryForge(k + 1, levels, forge + lv, total + (f ? f[lv] : 0));
+      }
+    };
+    tryForge(0, [], 0, base);
+    if (!best) continue;
+
+    const slots = picks.map((c, k) => ({
+      part: c.part, inSet: c.inSet, names: c.names, single: c.single,
+      level: best.levels[k], value: c.forges ? c.forges[best.levels[k]] : 0,
+    }));
+    // 빼도 필요 궁충이 채워지는 효율 장비가 있으면 보여주지 않는다
+    const canRemove = s => !s.inSet || setCount === 4 ||
+      { 방어구: tops, 장갑: gloves, 부품: parts }[s.part].some(c => c.inSet && !c.forges);
+    if (slots.some(s => s.value && canRemove(s) && best.total - s.value + EPS >= req)) continue;
+
+    const used = slots.map((s, k) => ({ ...s, k })).filter(s => s.value);
+    list.push({
+      slots,
+      total: +best.total.toFixed(2),
+      forge: best.forge,
+      score: [used.length, used.reduce((n, s) => n + Math.min(s.k, 2) + 1, 0), used.filter(s => s.single).length, best.total],
+    });
+  }
+  list.sort((a, b) => {
+    const i = a.score.findIndex((v, k) => Math.abs(v - b.score[k]) > EPS);
+    return i < 0 ? 0 : a.score[i] - b.score[i];
+  });
+  return { list, max: max === null ? null : +max.toFixed(2) };
+}
+
+function gearSetting() {
+  const saved = Object.hasOwn(gearSettings, gearTarget) ? gearSettings[gearTarget] : {};
+  const level = Math.trunc(num0(saved?.weaponLevel));
+  return {
+    set: Object.hasOwn(SETS, saved?.set) ? saved.set : '',
+    weaponType: Object.hasOwn(WEAPON_DATA, saved?.weaponType) ? saved.weaponType : 'none',
+    weaponLevel: Math.min(level, WEAPON_LEVEL_LABELS.length - 1),
+    other: num0(saved?.other),
+    maxForge: [0, 1, 2, 3].includes(saved?.maxForge) ? saved.maxForge : 3,
+    req: num0(saved?.req),
+  };
+}
+
+const num0 = v => Math.max(Number(v) || 0, 0);
+
+function loadGearSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(GEAR_KEY));
+    gearSettings = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+  } catch { gearSettings = {}; }
+}
+
+function changeGearSetting(key, value) {
+  gearSettings[gearTarget] = { ...gearSetting(), [key]: value };
+  try {
+    localStorage.setItem(GEAR_KEY, JSON.stringify(gearSettings));
+  } catch { /* 저장이 막힌 브라우저에서는 새로고침 전까지만 유지된다 */ }
+  showAllGear = false;
+  renderGearResult();
+}
+
+// 모드 0의 팀과 필요 궁충을 가져와 화면 전체를 그린다
+function renderGear() {
+  if (gearTarget !== '' && !team.some(m => m.name === gearTarget)) gearTarget = team.find(m => m.name)?.name ?? '';
+  showAllGear = false;
+  drawGear();
+}
+
+function drawGear() {
+  const names = team.filter(m => m.name).map(m => m.name);
+  document.getElementById('gearTargets').replaceChildren(...[...names, ''].map(name => {
+    const b = makeButton(name || '직접 입력', { target: name }, () => { gearTarget = name; showAllGear = false; drawGear(); }, 'btn preset');
+    b.setAttribute('aria-pressed', name === gearTarget);
+    return b;
+  }));
+  const s = gearSetting();
+  document.getElementById('gearReqInput').value = s.req;
+  document.getElementById('gearReqField').classList.toggle('hidden', gearTarget !== '');
+  document.getElementById('gearSet').value = s.set;
+  document.getElementById('gearWeaponType').value = s.weaponType;
+  document.getElementById('gearWeaponLevel').value = s.weaponLevel;
+  document.getElementById('gearOther').value = s.other;
+  document.getElementById('gearMaxForge').value = s.maxForge;
+  renderGearResult();
+}
+
+function renderGearResult() {
+  const s = gearSetting();
+  const $ = id => document.getElementById(id);
+  $('gearWeaponLevel').disabled = s.weaponType === 'none';
+  $('gearSetInfo').replaceChildren(...(SETS[s.set]?.효과 || []).map(t => make('div', '', t)));
+
+  const member = team.find(m => m.name === gearTarget && m.name);
+  const req = member ? calcTeam([member], cycle, getOpPresets())[0].reqPct : s.req;
+  $('gearReq').textContent = req === null ? '계산 불가' : req.toFixed(2) + '%';
+  $('gearMoreBtn').classList.add('hidden');
+  if (req === null) {
+    $('gearSummary').textContent = '모드 0의 딜사이클에 이 오퍼레이터가 게이지를 회복할 기술을 넣어 주세요.';
+    $('gearList').replaceChildren();
+    return;
+  }
+
+  const weapon = s.weaponType === 'none' ? 0 : WEAPON_DATA[s.weaponType][s.weaponLevel];
+  const setBonus = SETS[s.set]?.궁충 || 0;
+  const { list, max } = recommendGear({ req, set: s.set, extra: weapon + s.other, maxForge: s.maxForge });
+  const base = [[weapon, '무기'], [s.other, '기타'], [setBonus, '세트효과']].filter(([v]) => v).map(([v, n]) => `${n} ${v}%`);
+  $('gearSummary').textContent =
+    (max === null ? '이 세트는 3개를 장착할 수 없습니다.'
+      : list.length ? `조합 ${list.length}개` : `이 설정으로는 최대 ${max.toFixed(2)}%라서 ${(req - max).toFixed(2)}%가 모자랍니다.`)
+    + (base.length ? ` · 포함: ${base.join(', ')}` : '');
+  $('gearList').replaceChildren(...(showAllGear ? list : list.slice(0, GEAR_TOP_N)).map(c => gearComboCard(c, req, s.set)));
+  $('gearMoreBtn').classList.toggle('hidden', list.length <= GEAR_TOP_N);
+  $('gearMoreBtn').textContent = showAllGear ? `상위 ${GEAR_TOP_N}개만 보기` : `모두 보기 (${list.length}개)`;
+}
+
+function gearComboCard(c, req, set) {
+  const card = make('div', 'slot combo');
+  const head = make('div', 'combo-head');
+  const count = c.slots.filter(s => s.value).length;
+  head.append(make('span', 'big', c.total.toFixed(2) + '%'),
+    make('span', 'hint', `+${(c.total - req).toFixed(2)} · 효율 장비 ${count}개 · 단조 합계 ${c.forge}`));
+  card.append(head);
+  c.slots.forEach((s, i) => {
+    const row = make('div', 'combo-row');
+    row.append(make('span', 'combo-part', i < 2 ? s.part : `${s.part} ${i - 1}`));
+    let text = '자유 (아무 장비나)';
+    if (s.value) text = `${s.names.length > 1 ? `${s.inSet ? set + ' 세트' : set ? '다른 장비' : '효율 장비'} ${s.names.length}종 중 하나` : s.names[0]} · ${s.level}단조 (${s.value}%)`;
+    else if (s.inSet) text = `${set} 세트 ${s.names.length > 1 ? `${s.names.length}종 중 하나` : `(${s.names[0]})`}`;
+    if (s.names.length > 1) {
+      const d = make('details', s.value ? 'combo-eff' : '');
+      d.append(make('summary', '', text), ...s.names.map(n => gearLine(n)));
+      row.append(d);
+    } else row.append(make('span', s.value ? 'combo-eff' : '', text));
+    card.append(row);
+  });
+  return card;
+}
+
+function gearLine(name) {
+  const div = make('div', 'gear-line');
+  div.append(make('b', '', name), make('span', 'hint', ' ' + GEAR[name].옵션.join(', ')));
+  return div;
+}
+
+// ===== 장비 목록 =====
+const ULT_OPTION = '궁극기 충전 효율';
+const optionName = text => text.replace(/\s*[+-]?[\d.]+%?$/, '');
+const gearOptions = g => [...g.옵션.map(optionName), ...(g.궁충 ? [ULT_OPTION] : [])];
+
+function buildGearUI() {
+  const fill = (id, list) => list.forEach(([label, value]) => document.getElementById(id).append(new Option(label, value)));
+  const setNames = Object.keys(SETS).map(n => [n, n]);
+  fill('gearSet', [['세트 상관없음', ''], ...setNames]);
+  fill('gearWeaponLevel', WEAPON_LEVEL_LABELS.map((l, i) => [l, i]));
+  fill('listSet', [['모든 세트', ''], ...setNames, ['단일 장비', 'single']]);
+  fill('listPart', [['모든 부위', ''], ...[...new Set(PARTS)].map(p => [p, p])]);
+  fill('listOption', [['모든 옵션', ''], ...[...new Set(Object.values(GEAR).flatMap(gearOptions))].sort().map(o => [o, o])]);
+
+  const on = (id, event, key, read) => document.getElementById(id).addEventListener(event, e => changeGearSetting(key, read(e.target.value)));
+  on('gearReqInput', 'input', 'req', num0);
+  on('gearSet', 'change', 'set', String);
+  on('gearWeaponType', 'change', 'weaponType', String);
+  on('gearWeaponLevel', 'change', 'weaponLevel', Number);
+  on('gearOther', 'input', 'other', num0);
+  on('gearMaxForge', 'change', 'maxForge', Number);
+  document.getElementById('gearMoreBtn').addEventListener('click', () => { showAllGear = !showAllGear; renderGearResult(); });
+  for (const id of ['listSet', 'listPart', 'listOption']) document.getElementById(id).addEventListener('change', renderGearList);
+}
+
+function renderGearList() {
+  const [set, part, option] = ['listSet', 'listPart', 'listOption'].map(id => document.getElementById(id).value);
+  const found = Object.entries(GEAR).filter(([, g]) =>
+    (!set || (set === 'single' ? !g.세트 : g.세트 === set)) && (!part || g.부위 === part) && (!option || gearOptions(g).includes(option)));
+  document.getElementById('gearCount').textContent = `(${found.length}개)`;
+  document.getElementById('listSetInfo').replaceChildren(...(SETS[set]?.효과 || []).map(t => make('div', '', t)));
+  document.getElementById('gearCards').replaceChildren(...found.map(([name, g]) => {
+    const card = make('div', 'slot');
+    card.append(make('div', 'slot-name', name), make('div', 'hint', `${g.세트 || '단일'} · ${g.부위} · Lv.${g.레벨}`),
+      ...g.옵션.map(o => make('div', 'gear-option', o)));
+    if (g.궁충) card.append(make('div', 'gear-option combo-eff', `${ULT_OPTION} ${g.궁충.map(v => v.toFixed(1)).join(' / ')}% (0~3단조)`));
+    if (g.메모) card.append(make('div', 'hint', '※ ' + g.메모));
+    return card;
+  }));
+}
+
 // ===== 탭 전환 =====
-function switchTab(mode) {
-  document.getElementById('tab0').classList.toggle('active', mode === 0);
-  document.getElementById('mode0').classList.toggle('hidden', mode !== 0);
-  document.getElementById('commonCard').classList.toggle('hidden', mode === 0); // 모드 1~3에서만 쓴다
-  document.getElementById('tab1').classList.toggle('active', mode === 1);
-  document.getElementById('tab2').classList.toggle('active', mode === 2);
-  document.getElementById('tab3').classList.toggle('active', mode === 3);
-  document.getElementById('mode1').classList.toggle('hidden', mode !== 1);
-  document.getElementById('mode2').classList.toggle('hidden', mode !== 2);
-  document.getElementById('mode3').classList.toggle('hidden', mode !== 3);
+// [탭 버튼, 화면]
+const TABS = [['tab0', 'mode0'], ['tabGear', 'modeGear'], ['tabList', 'modeList'], ['tab1', 'mode1'], ['tab2', 'mode2'], ['tab3', 'mode3']];
+const OLD_TABS = ['tab1', 'tab2', 'tab3'];
+
+function switchTab(selected) {
+  for (const [tab, view] of TABS) {
+    document.getElementById(tab).classList.toggle('active', tab === selected);
+    document.getElementById(view).classList.toggle('hidden', tab !== selected);
+  }
+  document.getElementById('commonCard').classList.toggle('hidden', !OLD_TABS.includes(selected)); // 구 모드에서만 쓴다
+  if (selected === 'tabGear') renderGear();
 }
 
 // ===== 초기화 =====
 buildEquipUI();
+buildGearUI();
 getY1 = makeStepper('y1Up', 'y1Down', 'y1Val');
 getY2 = makeStepper('y2Up', 'y2Down', 'y2Val');
-document.getElementById('tab0').addEventListener('click', () => switchTab(0));
+for (const [tab] of TABS) document.getElementById(tab).addEventListener('click', () => switchTab(tab));
 document.getElementById('clearCycleBtn').addEventListener('click', () => { cycle = []; updateTeam(); });
-document.getElementById('tab1').addEventListener('click', () => switchTab(1));
-document.getElementById('tab2').addEventListener('click', () => switchTab(2));
-document.getElementById('tab3').addEventListener('click', () => switchTab(3));
 document.getElementById('showAllBtn').addEventListener('click', () => { showAll = !showAll; renderCombos(lastCombos, showAll, 'comboBody', 'showAllBtn'); });
 document.getElementById('showAll3Btn').addEventListener('click', () => { showAll3 = !showAll3; renderCombos(lastCombos3, showAll3, 'combo3Body', 'showAll3Btn'); });
 document.querySelectorAll('.preset').forEach(btn => {
@@ -1450,6 +1795,8 @@ document.getElementById('opPresetSelect').addEventListener('change', function() 
 });
 updateOpPresetList();
 loadTeam();
+loadGearSettings();
+renderGearList();
 recalc();
 recalcMode3();
 
