@@ -76,7 +76,12 @@
       "특수효과의 발동은 '배틀스킬' 또는 '연계스킬'이어야 합니다");
     same(first({ 궁극기게이지: 100, 특수효과: [{ ...effect, 잠재1: { 회복: 1 } }] }), '회복은(는) 없는 항목입니다');
     same(first({ 궁극기게이지: 100, 특수효과: [{ 이름: '나', 발동: '배틀스킬' }] }),
-      '특수효과에는 스킬게이지반환이나 궁극기회복이 있어야 합니다');
+      '특수효과에는 스킬게이지반환, 스킬게이지추가소모, 궁극기회복 중 하나가 있어야 합니다');
+  });
+  test('데이터: 팀효과에 잘못 적은 속성을 알려준다', () => {
+    const team = 속성 => operatorProblems('가', { 계산: { 궁극기게이지: 100, 팀효과: [{ 이름: '나', 속성, 스킬게이지반환: 10 }] } }).join();
+    same(team(['전기']), '');
+    same(team(['전지']), '팀효과의 속성은 물리, 열기, 냉기, 전기, 자연 중에서 [ ] 안에 적어야 합니다');
   });
   test('데이터: 스킬 수치는 값 하나이거나 레벨 1~12의 값 12개여야 한다', () => {
     const op = v => ({ 계산: { 궁극기게이지: 100 }, 배틀스킬: { 이름: '나', 설명: ['다'], 수치: { 배율: v } } });
@@ -193,6 +198,81 @@
     potential(0, 4);
     same(need(0), '489.91%'); // 93.5 / 15.85
   });
+  // 기본(게이지 100)의 필요 궁충으로 배틀스킬의 팀 회복량을 확인한다
+  const withBase = (name, level = 0) => {
+    pick(0, name);
+    pick(1, '기본');
+    if (level) potential(0, level);
+  };
+  test('모드 0: 결은 구속된 적을 맞히면 스킬게이지를 반환한다', () => {
+    withBase('결');
+    use(0, 'battle');
+    stepButton(0, 'w').click();
+    same(need(1), '2097.80%'); // 100 / 4.55
+    potential(0, 1);
+    same(need(1), '2464.10%'); // 100 / 3.9
+  });
+  test('모드 0: 관리자의 반환은 잠재 1단계부터 고를 수 있다', () => {
+    withBase('관리자');
+    use(0, 'battle');
+    same(stepButton(0, 'w'), null);
+    potential(0, 1);
+    stepButton(0, 'w').click();
+    same(need(1), '2976.92%'); // 100 / 3.25
+  });
+  test('모드 0: 사의 "붓을 들리라"는 스킬게이지를 15 더 쓴다', () => {
+    withBase('사');
+    use(0, 'battle');
+    stepButton(0, 'w').click();
+    same(need(1), '1237.79%'); // 100 / 7.475
+  });
+  test('모드 0: 미미노의 배틀스킬은 한 번에 실제로 50을 쓴다', () => {
+    withBase('미미노');
+    use(0, 'battle', 'battle');
+    same(need(1), '1438.46%'); // 100 / 6.5
+  });
+  test('모드 0: 스노우샤인은 항상 30을 반환하고 반격하면 궁극기 게이지를 얻는다', () => {
+    withBase('스노우샤인');
+    use(0, 'battle');
+    stepButton(0, 'w').click();
+    same(need(0), '449.83%'); // 80 / (4.55 + 10)
+    potential(0, 5);
+    same(need(0), '475.54%'); // 80 / (3.9 + 10)
+  });
+  test('모드 0: 아비웨나는 연계 회복이 없고 썬더랜스가 맞은 만큼 회복한다', () => {
+    withBase('아비웨나');
+    use(0, 'combo');
+    same(need(0), '계산 불가');
+    stepButton(0, 'x3').click();
+    same(need(0), '733.33%'); // 100 / 12
+    potential(0, 1);
+    same(need(0), '455.56%'); // 100 / 18
+  });
+  test('모드 0: 리노는 스킬게이지 25를 쓰고, 연계스킬로 20을 회복한다', () => {
+    withBase('리노');
+    use(0, 'battle', 'combo');
+    same(need(1), '6053.85%'); // 100 / 1.625
+    same(need(0), '639.88%'); // 160 / 21.625
+  });
+  test('모드 0: 리노의 재능은 전기와 자연 속성 팀원의 배틀스킬에만 적용된다', () => {
+    withBase('명하');
+    pick(2, '로시');
+    use(0, 'battle');
+    same(stepButton(0, '팀:리노'), null);
+    pick(3, '리노');
+    stepButton(0, '팀:리노').click();
+    same(need(1), '1609.40%'); // 100 / 5.85
+    use(2, 'battle');
+    same(stepButton(1, '팀:리노'), null);
+    pick(3, ''); // 리노를 빼면 효과도 사라진다
+    same(need(1), '669.23%');
+  });
+  test('모드 0: 확인이 필요한 값이 있으면 알려준다', () => {
+    pick(0, '아비웨나');
+    same(text('skillButtons').includes('확인 필요:'), true);
+    pick(0, '탕탕');
+    same(text('skillButtons').includes('확인 필요:'), false);
+  });
   test('모드 0: 잠재 단계와 소모한 와류 수를 다시 불러온다', () => {
     pick(0, '탕탕');
     potential(0, 4);
@@ -308,10 +388,10 @@
   });
   test('커스텀: 스킬게이지 반환이 있으면 여기서는 계산하지 않는다고 알려준다', () => {
     choose('opPresetSelect', '탕탕');
-    same(text('opMessage'), '탕탕의 스킬게이지 반환은 모드 0에서만 계산합니다.');
+    same(text('opMessage'), '탕탕의 스킬게이지 소모량과 반환은 모드 0에서만 계산합니다.');
     same(document.querySelectorAll('#customTerms .term-row').length, 0);
     choose('opPresetSelect', '로시'); // 잠재 1단계부터 반환한다
-    same(text('opMessage'), '로시의 스킬게이지 반환은 모드 0에서만 계산합니다.');
+    same(text('opMessage'), '로시의 스킬게이지 소모량과 반환은 모드 0에서만 계산합니다.');
     same(document.querySelectorAll('#customTerms .term-row').length, 2);
     choose('opPresetSelect', '기본');
     same(text('opMessage'), '');
@@ -331,13 +411,13 @@
   });
   const documented = () => [...el('opInfoSelect').options].map(o => o.value);
   test('오퍼레이터 정보: 스킬 4개, 재능, 잠재능력 5단계가 모두 나온다', () => {
-    same(documented().join(), '로시,탕탕');
+    same(documented().join(), '결,관리자,로시,리노,명하,미미노,사,스노우샤인,아델리아,아비웨나,아케쿠리,탕탕');
     for (const name of documented()) {
       choose('opInfoSelect', name);
       const shown = text('opInfo');
       const { 일반공격, 배틀스킬, 연계스킬, 궁극기, 재능, 잠재능력 } = OPERATORS[name];
-      same(잠재능력.length, 5);
-      const all = [일반공격, 배틀스킬, 연계스킬, 궁극기, ...재능, ...잠재능력];
+      if (name !== '미미노') same(잠재능력.length, 5); // 미미노는 문서에 잠재능력이 비어 있다
+      const all = [일반공격, 배틀스킬, 연계스킬, 궁극기, ...재능, ...(잠재능력 ?? [])];
       same(all.filter(x => ![x.이름, ...(x.설명 ?? Object.values(x.단계).flat())].every(t => shown.includes(t))).map(x => x.이름).join(), '');
     }
   });
@@ -345,7 +425,10 @@
     for (const name of documented()) {
       const { 계산, 배틀스킬, 궁극기 } = OPERATORS[name];
       same(궁극기.표기[0].split(': ')[1], String(계산.궁극기게이지));
-      same(배틀스킬.표기[0], `스킬 게이지 소모: ${계산.배틀소모 ?? DEFAULTS.배틀소모}`);
+      const always = { 미미노: 50, 스노우샤인: 30 }[name] ?? 0; // 쓸 때마다 항상 반환되는 양
+      same(배틀스킬.표기[0], `스킬 게이지 소모: ${(계산.배틀소모 ?? DEFAULTS.배틀소모) + always}`);
+      const combo = OPERATORS[name].연계스킬.수치['획득하는 궁극기 에너지'];
+      if (combo) same(String(계산.연계회복 ?? DEFAULTS.연계회복), combo);
     }
     const { 계산, 배틀스킬 } = OPERATORS['탕탕'];
     same(배틀스킬.수치['와류마다 스킬 게이지 반환'], String(계산.특수효과[0].스킬게이지반환));
