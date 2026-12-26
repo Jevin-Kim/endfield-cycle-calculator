@@ -10,7 +10,6 @@
   const click = id => el(id).click();
   const input = (id, v) => { el(id).value = v; el(id).dispatchEvent(new Event('input')); };
   const choose = (id, v) => { el(id).value = v; el(id).dispatchEvent(new Event('change')); };
-  const check = (id, on) => { if (el(id).checked !== on) click(id); };
   const pressPreset = name => document.querySelector(`[data-preset="${name}"]`).click();
 
   const SLOT_IDS = ['top', 'glove', 'part1', 'part2'];
@@ -31,21 +30,18 @@
   const steps = () => [...document.querySelectorAll('#cycleList .step-name')].map(e => e.textContent).join(' > ');
   const stepButton = (i, action) => el('cycleList').children[i].querySelector(`[data-action="${action}"]`);
   const need = slot => el('teamResult').querySelector(`[data-slot="${slot}"] .big`).textContent;
-  const firstRow = id => [...el(id).rows[0].cells].map(c => c.textContent).join(' | ');
 
   // 매 점검 전에 화면을 처음 상태로 되돌린다
   function reset() {
     for (const id of ALL) { el(id + 'Type').value = 'none'; el(id + 'Level').value = '0'; }
-    for (const id of ['other1', 'other2', 'other3', 'bInput', 'reqInput']) el(id).value = 0;
+    for (const id of ['other1']) el(id).value = 0;
     choose('opPresetSelect', '기본');
     while (+text('y1Val') > 0) click('y1Down');
-    while (+text('y2Val') > 0) click('y2Down');
-    check('weapon2Include', false);
-    check('weapon3Include', false);
     if (el('noteBody').querySelector('.note-del')) click('clearNotesBtn');
     for (let i = 0; i < 4; i++) pick(i, '');
+    localStorage.removeItem(OP_PRESET_KEY); // 점검 전용 저장 공간
+    updateOpPresetList();
     recalc();
-    recalcMode3();
   }
 
   function same(actual, expected) {
@@ -173,7 +169,52 @@
     }
   });
 
-  // ===== 새 모드 1: 장비 추천 =====
+  // ===== 커스텀 오퍼레이터 =====
+  const saveCustom = (name, h) => {
+    input('opName', name);
+    input('hInput', h);
+    click('saveOpBtn');
+  };
+  const teamNames = () => [...el('teamSlots').querySelector('select[data-slot="0"]').options].map(o => o.value);
+  test('커스텀: 저장하면 팀에 넣어 계산할 수 있다', () => {
+    input('coefY', 25);
+    saveCustom('점검용', 50);
+    same(text('opMessage'), '"점검용"을(를) 저장했습니다.');
+    pick(0, '점검용');
+    use(0, 'combo');
+    same(need(0), '100.00%'); // 50 / 25
+  });
+  test('커스텀: 고쳐서 저장하면 팀 계산에 바로 반영된다', () => {
+    saveCustom('점검용', 20);
+    pick(0, '점검용');
+    use(0, 'combo');
+    same(need(0), '100.00%');
+    saveCustom('점검용', 30);
+    same(need(0), '200.00%');
+  });
+  test('커스텀: 삭제하면 팀과 목록에서 빠진다', () => {
+    saveCustom('점검용', 50);
+    pick(0, '점검용');
+    use(0, 'combo');
+    click('deleteOpBtn');
+    same(teamNames().includes('점검용'), false);
+    same(steps(), '');
+  });
+  test('커스텀: 이름이 없거나 기본 제공 오퍼레이터면 저장하지 않는다', () => {
+    saveCustom('', 50);
+    same(text('opMessage'), '오퍼레이터 이름을 입력하세요.');
+    saveCustom('로시', 50);
+    same(text('opMessage'), '"로시"은(는) 기본 제공 오퍼레이터라 바꿀 수 없습니다. 다른 이름으로 저장하세요.');
+    same(getOpPresets()['로시'].h, 110);
+  });
+  test('커스텀: 입력 칸이 모드 0과 모드 5에서 모두 보인다', () => {
+    click('tab5');
+    same(el('mode5').contains(el('commonCard')), true);
+    click('tab0');
+    same(el('mode0').contains(el('commonCard')), true);
+  });
+
+  // ===== 모드 1: 장비 추천 =====
   // 계산 점검용 가짜 장비 (data/gear.js를 고쳐도 결과가 바뀌지 않게)
   const testSets = { '가': { 효과: [] }, '나': { 궁충: 10, 효과: [] } };
   const testGear = {
@@ -284,21 +325,21 @@
     same([...document.querySelectorAll('#gearCards .slot-name')].map(e => e.textContent).join(), '청파 보호 장갑');
   });
 
-  // ===== 구 모드 1 =====
-  test('모드 1: H=100, 장비 없음 → 15.3846회', () => {
+  // ===== 모드 5 (임시) =====
+  test('모드 5: H=100, 장비 없음 → 15.3846회', () => {
     same(text('bResult'), '15.3846회');
   });
-  test('모드 1: 기타 효율 7%, 연계 3회 → 9.7628회', () => {
+  test('모드 5: 기타 효율 7%, 연계 3회 → 9.7628회', () => {
     input('other1', 7);
     for (let i = 0; i < 3; i++) click('y1Up');
     same(text('bResult'), '9.7628회');
   });
-  test('모드 1: 로시, 연계 1회, w 2회 → 10.7692회', () => {
+  test('모드 5: 로시, 연계 1회, w 2회 → 10.7692회', () => {
     choose('opPresetSelect', '로시');
-    while (+el('mode1Terms').querySelector('.val').textContent > 0) termButton('mode1', 'down', 'w').click();
+    while (+el('mode5Terms').querySelector('.val').textContent > 0) termButton('mode5', 'down', 'w').click();
     click('y1Up');
-    termButton('mode1', 'up', 'w').click();
-    termButton('mode1', 'up', 'w').click();
+    termButton('mode5', 'up', 'w').click();
+    termButton('mode5', 'up', 'w').click();
     same(text('bResult'), '10.7692회');
   });
 
@@ -386,28 +427,10 @@
   });
   test('추가 항: 지웠다가 다시 추가하면 횟수가 0부터 시작한다', () => {
     click('addTermBtn');
-    termButton('mode1', 'up', 'w').click();
-    termButton('mode2', 'up', 'w').click();
+    termButton('mode5', 'up', 'w').click();
     removeTerm('w');
     click('addTermBtn');
-    same(el('mode1Terms').querySelector('.val').textContent, '0');
-    same(el('mode2Terms').querySelector('.val').textContent, '0');
-  });
-
-  // ===== 모드 2, 3 =====
-  test('모드 2: 배틀 10회, 연계 0회 → 53.85% 이상', () => {
-    input('bInput', 10);
-    same(text('gResult'), '53.85% 이상');
-  });
-  test('모드 3: 궁충 50% → 3478개, 1위 조합이 맞다', () => {
-    input('reqInput', 50);
-    same(text('combo3Count'), '(3478개)');
-    same(firstRow('combo3Body'), '없음 | 단일 3단조 | 없음 | 없음 | 단일 3단조 | 50.10% | +0.10');
-  });
-  test('모드 3: 무기를 포함하면 68707개', () => {
-    input('reqInput', 50);
-    check('weapon3Include', true);
-    same(text('combo3Count'), '(68707개)');
+    same(el('mode5Terms').querySelector('.val').textContent, '0');
   });
 
   // ===== 실행과 결과 표시 =====
