@@ -351,12 +351,12 @@
         <div id="opInfo">
           <div id="opUnsure"></div>
           <details class="part" open>
-            <summary><h2>재능</h2></summary>
-            <div id="opTalents"></div>
+            <summary><h2>잠재능력</h2></summary>
+            <div id="opPotentials"></div>
           </details>
           <section class="part">
-            <div class="part-head"><h2>잠재능력</h2></div>
-            <div id="opPotentials"></div>
+            <div class="part-head"><h2>재능</h2></div>
+            <div id="opTalents"></div>
           </section>
           <section class="part">
             <div class="part-head"><h2>스킬</h2><select id="opInfoLevel" aria-label="스킬 레벨"></select></div>
@@ -1621,11 +1621,16 @@ function opInfoSheet() {
 const infoTexts = lines => lines.map(t => make('p', 'op-text', t));
 const infoCard = (title, name, tags, ...body) => h('div', { className: 'card' }, h('h2', {}, name),
   h('div', { className: 'hint op-tags' }, [title, ...tags].join(' · ')), body);
+// 연계스킬 설명의 첫 문장은 항상 발동 조건이다. 노란색으로 보여준다
+function comboTexts([first, ...rest]) {
+  const [condition] = first.match(/^.*?할 수 있습니다\./) ?? [''];
+  return [h('p', { className: 'op-text' }, condition && h('mark', {}, condition), first.slice(condition.length)), infoTexts(rest)];
+}
 // 스킬 하나의 설명과 고른 레벨의 수치
 function skillCard(op, key) {
   const skill = op[key];
   const level = Number(document.getElementById('opInfoLevel').value);
-  return infoCard(SKILL_SECTIONS.find(([k]) => k === key)[1], skill.이름, skill.표기 ?? [], infoTexts(skill.설명),
+  return infoCard(SKILL_SECTIONS.find(([k]) => k === key)[1], skill.이름, skill.표기 ?? [], key === '연계스킬' ? comboTexts(skill.설명) : infoTexts(skill.설명),
     Object.entries(skill.수치 ?? {}).map(([label, v]) => h('div', { className: 'stat' },
       h('span', {}, label), h('b', {}, Array.isArray(v) ? v[level - 1] : v))));
 }

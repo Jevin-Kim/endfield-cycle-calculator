@@ -646,16 +646,31 @@
     same(배틀스킬.수치['와류마다 스킬 게이지 반환'], String(계산.특수효과[0].스킬게이지반환));
   });
 
-  test('오퍼레이터 정보: 재능, 잠재능력, 스킬 순서로 나오고 재능을 접은 상태가 이어진다', () => {
+  test('오퍼레이터 정보: 잠재능력, 재능, 스킬 순서로 나오고 잠재능력을 접은 상태가 이어진다', () => {
     click('tabOps');
     showOp('로시');
-    same([...el('opInfo').querySelectorAll('.part h2')].map(e => e.textContent).filter(t => ['재능', '잠재능력', '스킬'].includes(t)).join(), '재능,잠재능력,스킬');
+    same([...el('opInfo').querySelectorAll('.part h2')].map(e => e.textContent).filter(t => ['재능', '잠재능력', '스킬'].includes(t)).join(), '잠재능력,재능,스킬');
     same([...el('opSkills').querySelectorAll('.op-tags')].map(e => e.textContent.split(' · ')[0]).join(), '일반 공격,배틀스킬,연계스킬,궁극기');
     const fold = el('opInfo').querySelector('details');
     fold.querySelector('summary').click();
     showOp('탕탕');
     same(fold.open, false);
+    same(fold.contains(el('opPotentials')) && !fold.contains(el('opTalents')), true);
     fold.open = true;
+  });
+  test('오퍼레이터 정보: 연계스킬의 발동 조건 한 문장만 노란색이다', () => {
+    click('tabOps');
+    for (const name of documented()) {
+      showOp(name);
+      const marks = [...el('opSkills').querySelectorAll('mark')].map(e => e.textContent);
+      same(name + marks.length, name + 1);
+      same(OPERATORS[name].연계스킬.설명[0].startsWith(marks[0]) && /^[^.]*(사용|발동)할 수 있습니다\.$/.test(marks[0]), true);
+    }
+    click('tab0');
+    pick(0, '이본');
+    rightClick(skillButton(0, 'combo'));
+    same(el('peek').querySelector('mark').textContent, '메인 컨트롤 오퍼레이터가 동결 상태의 적에게 강력한 일격을 사용했을 때 사용할 수 있습니다.');
+    el('peek').close();
   });
 
   // ===== 길게 누르기 =====

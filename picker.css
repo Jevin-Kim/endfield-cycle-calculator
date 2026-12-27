@@ -172,7 +172,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.65); }
 .peek-foot { padding: 10px 16px; border-top: 1px solid #3c444d; }
 .peek-foot .btn { width: 100%; }
 
-/* 오퍼레이터 정보의 세 부분: 재능, 잠재능력, 스킬 */
+/* 오퍼레이터 정보의 세 부분: 잠재능력, 재능, 스킬 */
 #opFindBtn { width: 100%; margin-top: 14px; }
 .part { margin-top: 26px; }
 .part > summary, .part-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-bottom: 10px; border-bottom: 2px solid var(--accent); }
