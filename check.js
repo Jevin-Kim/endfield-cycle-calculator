@@ -304,6 +304,8 @@
     potential(0, 3);
     same(need(1), '234.15%');
     same(text('teamResult').includes('전달자의 노래 +12%'), true);
+    pick(3, '진천우');
+    same(need(3), '157.23%'); // 가드: 70 / 26 - 1 - 12%
   });
   test('모드 0: 알레쉬는 직접 동결시키면 더 많이 회복한다', () => {
     withBase('알레쉬', 4);
