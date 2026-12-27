@@ -6,7 +6,8 @@ const SINGLE = '단일 장비'; // 세트가 없는 장비를 묶는 이름
 const STATS = ['힘', '민첩', '지능', '의지', '주요 능력치', '보조 능력치'];
 let groupBy = '속성'; // 오퍼레이터 목록을 묶는 기준. '속성' 또는 '직군'
 let only = '';        // 나머지 기준으로 거르기
-let query = '';
+let query = '';       // 오퍼레이터 이름 찾기
+let gearQuery = '';   // 세트나 장비 이름 찾기
 let pickForge = 0;    // 장비를 고를 때의 단조
 let ultOnly = false;  // 궁충 장비가 있는 세트만 보기
 
@@ -43,7 +44,7 @@ const chips = (items, now, on) => h('div', { className: 'chips' }, items.map(([v
 const sheet = document.getElementById('sheet');
 const openSheet = () => { if (!sheet.open) sheet.showModal(); };
 const closeSheet = () => sheet.close();
-sheet.addEventListener('close', () => { query = ''; only = ''; });
+sheet.addEventListener('close', () => { query = ''; only = ''; gearQuery = ''; });
 sheet.addEventListener('click', e => { if (e.target === sheet) closeSheet(); });
 
 // 다시 그려도 보던 위치를 지킨다
@@ -127,7 +128,16 @@ function teamSheet(at) {
 // ===== 장비 =====
 const gearIn = (set, part) => Object.entries(GEAR).filter(([, g]) => (g.세트 || SINGLE) === set && (!part || g.부위 === part)).map(([n]) => n);
 const setNames = () => [...Object.keys(SETS), SINGLE];
-const setText = n => SETS[n]?.효과 ?? ['세트효과가 없는 장비입니다. 궁충은 세트 장비보다 조금 높습니다.'];
+
+// 세트효과를 한 줄씩. 강조할 말은 노란색으로 감싼다
+function setText(name) {
+  const set = SETS[name];
+  if (!set) return ['세트효과가 없는 장비입니다. 궁충은 세트 장비보다 조금 높습니다.'];
+  const words = [...(set.강조 ?? [])].sort((a, b) => b.length - a.length); // 긴 말부터 찾는다
+  const split = (text, i = 0) => i === words.length ? [text]
+    : text.split(words[i]).flatMap((t, k) => [...(k ? [h('mark', {}, words[i])] : []), ...split(t, i + 1)]);
+  return set.효과.map(t => split(t));
+}
 const splitOption = text => { const [, label, value] = text.match(/^(.*?)\s*([+-]?[\d.]+%?)$/) || [0, text, '']; return { label, value }; };
 
 // 이 옵션이 오퍼레이터의 주 능력치면 '주', 부 능력치면 '부'. op는 오퍼레이터의 '정보'
@@ -161,11 +171,28 @@ function gearCard(name, { op, forge, picked, on, showSet }) {
       g.메모 && h('span', {}, '※ ' + g.메모)));
 }
 
-function setButton(name, now, on) {
+// 부위마다 장비가 몇 개이고 가장 높은 능력치가 무엇인지. 예) 방어구 2개 [민첩] [지능]
+function partSummary(set, op) {
+  return h('span', { className: 'parts' }, [...new Set(PARTS)].map(part => {
+    const names = gearIn(set, part);
+    const count = {};
+    for (const n of names) {
+      const stat = GEAR[n].옵션.map(splitOption).find(isStat)?.label; // 옵션은 높은 능력치부터 적혀 있다
+      if (stat) count[stat] = (count[stat] || 0) + 1;
+    }
+    const stats = Object.entries(count).sort((a, b) => STATS.indexOf(a[0]) - STATS.indexOf(b[0]));
+    return names.length > 0 && h('span', {}, h('small', {}, `${part} ${names.length}개`), h('span', { className: 'pills' }, stats.map(([stat, n]) => {
+      const role = statRole(stat, op);
+      return h('span', { className: 'pill' + (role ? ' fit' : '') }, role && h('i', {}, role), stat + (n > 1 ? ` ${n}` : ''));
+    })));
+  }));
+}
+
+function setButton(name, now, on, op) {
   const ult = gearIn(name).filter(n => GEAR[n].궁충).length;
   return h('button', { className: 'set' + (now ? ' now' : ''), on, 'data-set': name },
     h('span', { className: 'set-head' }, h('b', {}, name), h('span', { className: ult ? 'hi' : '' }, ult ? `궁충 장비 ${ult}개` : '궁충 장비 없음')),
-    setText(name).map(t => h('p', {}, t)));
+    setText(name).map(t => h('p', {}, t)), partSummary(name, op));
 }
 const forgeSeg = (now, on) => seg([0, 1, 2, 3].map(n => [n, `${n}단조`]), now, on);
 
@@ -194,6 +221,7 @@ function gearSheet(name, at, set) {
     renderCycleAndResult();
   };
   const choose = n => {
+    if (gearQuery) { gearQuery = ''; set = GEAR[n].세트 || SINGLE; } // 이름으로 찾아 골랐으면 그 세트로 이어서 고른다
     if (g[at].name === n) { put({ name: '', level: 0 }); return again(at, set); } // 고른 장비를 다시 누르면 빠진다
     put({ name: n, level: pickForge });
     const next = MY_SLOTS.find(([id]) => !myGearOf(name)[id].name)?.[0];
@@ -208,7 +236,22 @@ function gearSheet(name, at, set) {
   const worn = MY_SLOTS.map(([id]) => GEAR[g[id].name]?.세트).filter(Boolean);
   const count = n => worn.filter(x => x === n).length;
   const active = [...new Set(worn)].filter(n => count(n) >= SET_COUNT);
-  const sets = setNames().filter(n => gearIn(n, part).length && (!ultOnly || SETS[n]?.궁충 || gearIn(n).some(x => GEAR[x].궁충)));
+  // 세트 목록. 찾는 말이 있으면 이름이 맞는 세트와, 다른 세트에 있는 이름이 맞는 장비를 보여준다
+  const setList = h('div');
+  const drawSets = () => {
+    const plain = s => s.replace(/[\s.]/g, '').toLowerCase(); // 띄어쓰기는 무시한다
+    const word = plain(gearQuery);
+    const all = setNames().filter(n => gearIn(n, part).length);
+    const sets = all.filter(n => plain(n).includes(word) && (!ultOnly || SETS[n]?.궁충 || gearIn(n).some(x => GEAR[x].궁충)));
+    const gears = !word ? [] : all.filter(n => !plain(n).includes(word)).flatMap(n => gearIn(n, part)).filter(n => plain(n).includes(word) && (!ultOnly || GEAR[n].궁충));
+    setList.replaceChildren(...sets.map(n => setButton(n, n === set, () => again(at, n, true), op)),
+      ...(gears.length ? [h('p', { className: 'hint' }, `이름이 맞는 ${part} ${gears.length}개`),
+        h('div', { className: 'gears' }, gears.map(n => gearCard(n, { op, forge, picked: g[at].name === n, showSet: true, on: () => choose(n) })))] : []),
+      ...(sets.length + gears.length ? [] : [h('p', { className: 'hint' }, `이름이 맞는 세트나 ${part}이(가) 없습니다. 검색어나 필터를 지워 보세요.`)]));
+  };
+  drawSets();
+  const search = h('input', { type: 'search', placeholder: '세트나 장비 이름으로 찾기', value: gearQuery, 'aria-label': '세트나 장비 이름으로 찾기' });
+  search.addEventListener('input', () => { gearQuery = search.value; drawSets(); });
   const list = set ? gearIn(set, part).sort((a, b) => !!GEAR[b].궁충 - !!GEAR[a].궁충 || byFit(op)(GEAR[a], GEAR[b])) : [];
 
   sheet.replaceChildren(
@@ -216,8 +259,9 @@ function gearSheet(name, at, set) {
       h('div', { className: 'strip' }, MY_SLOTS.map(([id, , label]) => gearSlot(g[id], label, { now: id === at, on: () => again(id, set, true) })))),
     h('div', { className: 'sheet-body gear-body' }, h('div', { className: 'panes' + (set ? ' picked' : '') },
       h('div', { className: 'set-pane' },
-        h('div', { className: 'bar' }, h('button', { className: 'chip', 'aria-pressed': ultOnly, on: () => { ultOnly = !ultOnly; again(at, set); } }, '궁충이 있는 세트만')),
-        sets.map(n => setButton(n, n === set, () => again(at, n, true)))),
+        search,
+        h('div', { className: 'bar', style: 'margin-top: 8px' }, h('button', { className: 'chip', 'aria-pressed': ultOnly, on: () => { ultOnly = !ultOnly; again(at, set); } }, '궁충이 있는 세트만')),
+        setList),
       h('div', { className: 'gear-pane' }, set ? [
         h('div', { className: 'bar' }, h('button', { className: 'btn back', on: () => again(at, null, true) }, '세트 다시 고르기'), forgeSeg(forge, setForge)),
         h('div', { className: 'effect' }, h('b', {}, set + (SETS[set] ? ` (${count(set)}/${SET_COUNT})` : '')), setText(set).map(t => h('p', {}, t))),

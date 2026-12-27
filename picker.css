@@ -69,6 +69,11 @@ input[type=search] { width: 100%; min-height: 40px; padding: 8px 12px; border-ra
 .set-head span { font-size: 0.8rem; color: var(--muted); }
 .set-head .hi { color: var(--accent); }
 .set p, .effect p { margin: 4px 0 0; font-size: 0.83rem; color: #D3D6DA; line-height: 1.45; }
+mark { background: none; color: var(--accent); font-weight: 600; }
+.parts { display: block; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.parts > span { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; }
+.parts small { flex: 0 0 72px; font-size: 0.8rem; color: var(--muted); }
+.parts .pill { padding: 0 6px; font-size: 0.78rem; }
 .effect { padding: 10px 12px; margin: 8px 0 12px; border-left: 3px solid var(--accent); background: var(--card2); }
 .gears { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 8px; }
 .gear { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--card2); color: var(--text); font: inherit; text-align: left; }

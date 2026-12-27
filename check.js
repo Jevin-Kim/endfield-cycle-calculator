@@ -35,6 +35,7 @@
     for (const key of [OP_PRESET_KEY, MY_GEAR_KEY, SAVED_KEY]) localStorage.removeItem(key); // 점검 전용 저장 공간
     if (el('sheet').open) el('sheet').close();
     pickForge = 0;
+    gearQuery = '';
     listSet = '';
     for (const id of ['listPart', 'listOption']) choose(id, '');
     loadMyGear();
@@ -674,6 +675,10 @@
     same(first({ ...ok, 옵션: undefined }), '가: 옵션은 [ ] 안에 따옴표로 감싼 글자로 적어야 합니다');
     same(first({ ...ok, 궁충효율: 3 }), '가: 궁충효율은(는) 없는 항목입니다');
   });
+  test('장비 데이터: 세트효과에 없는 말을 강조하면 알려준다', () => {
+    same(gearProblems({}, { '가': { 효과: ['공격력 +8%'], 강조: ['공격력'] } }).join(), '');
+    same(gearProblems({}, { '가': { 효과: ['공격력 +8%'], 강조: ['방어력'] } }).join(), '가 세트: 강조에 적은 "방어력"이(가) 효과에 없습니다');
+  });
   test('장비 데이터: Lv.70 장비의 궁충이 확인한 수치표와 같다', () => {
     const table = { // [세트 장비, 단일 장비]의 0~3단조
       방어구: ['12.3,13.6,14.8,16', '12.9,14.1,15.4,16.7'],
@@ -967,6 +972,41 @@
     }
     same(el('sheet').open, false);
     same(team.map(m => m.name).join(), '로시,질베르타,미브,관리자');
+  });
+  test('선택창: 세트효과의 글은 그대로이고 고른 말이 모두 강조된다', () => {
+    for (const [name, s] of Object.entries(SETS)) {
+      const lines = setText(name).map(t => h('p', {}, t));
+      same(lines.map(p => p.textContent).join('|'), s.효과.join('|'));
+      const marks = new Set(lines.flatMap(p => [...p.querySelectorAll('mark')].map(m => m.textContent)));
+      same(name + s.강조.filter(w => !marks.has(w)).join(), name);
+    }
+  });
+  test('선택창: 세트마다 부위별 개수와 주 능력치를 보여준다', () => {
+    const rows = set => [...partSummary(set).children].map(r => [r.querySelector('small'), ...r.querySelectorAll('.pill')].map(e => e.textContent).join(' ')).join(', ');
+    same(rows('관문'), '방어구 1개 민첩, 장갑 1개 민첩, 부품 1개 민첩');
+    same(rows('청파'), '방어구 2개 민첩 지능, 장갑 2개 민첩 지능, 부품 4개 힘 민첩 2 지능');
+  });
+  test('선택창: 세트와 장비를 이름으로 찾는다', () => {
+    pick(0, '로시');
+    click('mode2Btn');
+    mine(0, 'by-slots').click();
+    mine(0, 'top').click();
+    const box = el('sheet');
+    const find = word => { const e = box.querySelector('input[type=search]'); e.value = word; e.dispatchEvent(new Event('input')); };
+    const found = kind => [...box.querySelectorAll(`.set-pane [data-${kind}]`)].map(e => e.dataset[kind]).join();
+    find('본크러'); // 띄어쓰기를 빼도 찾는다
+    same(found('set') + '/' + found('gear'), '본 크러셔/');
+    find('머플러');
+    same(found('set') + '/' + found('gear'), '/' + gearIn('본 크러셔', '방어구').filter(n => n.includes('머플러')).join());
+    box.querySelector('.set-pane [data-gear]').click();
+    same(myGearOf('로시').top.name.includes('머플러'), true);
+    same(box.querySelector('input[type=search]').value, ''); // 같은 세트의 장갑으로 이어진다
+    same([...box.querySelectorAll('.gear-pane [data-gear]')].map(e => e.dataset.gear).sort().join(), gearIn('본 크러셔', '장갑').sort().join());
+    box.close();
+  });
+  test('화면: 가이드 탭이 열린다', () => {
+    click('tabGuide');
+    same([shown('modeGuide'), shown('calc')].join(), 'true,false');
   });
   test('선택창: 장비를 고르면 0단조로 들어가고 다음 부위로 넘어간다', () => {
     pick(0, '로시');

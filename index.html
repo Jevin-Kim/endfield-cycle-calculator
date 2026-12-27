@@ -51,9 +51,9 @@
     padding: 8px 10px; font-size: 1rem; width: 100%;
   }
   input:focus, select:focus { outline: 2px solid var(--accent); }
-  .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px; }
   .tabs button {
-    flex: 1; padding: 10px; border-radius: 10px; border: 1px solid var(--border);
+    padding: 10px; border-radius: 10px; border: 1px solid var(--border);
     background: var(--card); color: var(--muted); font-size: 0.95rem; cursor: pointer;
   }
   .tabs button.active { background: var(--accent); color: #1A1D20; border-color: var(--accent); font-weight: 600; }
@@ -99,8 +99,6 @@
   }
   .formula-legend .var { color: var(--accent); font-weight: 700; font-family: monospace; }
   /* 모드 1과 장비 목록 */
-  .tabs { flex-wrap: wrap; }
-  .tabs button { flex: 1 1 0; line-height: 1.35; }
   .combo { margin-top: 10px; }
   .combo-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
   .combo-head .big { font-size: 1.15rem; font-weight: 700; color: var(--accent); }
@@ -157,7 +155,6 @@
   .step-ult .step-name { color: var(--accent); font-weight: 600; }
   .step-tools { display: flex; gap: 4px; margin-left: auto; }
   .step-btn { width: 40px; height: 40px; padding: 0; }
-  @media (max-width: 480px) { .tabs button { padding: 8px 4px; font-size: 0.82rem; } }
 </style>
 <link rel="stylesheet" href="picker.css" />
 </head>
@@ -170,6 +167,7 @@
 
   <div class="tabs">
     <button id="tab0" class="active">계산기</button>
+    <button id="tabGuide">가이드</button>
     <button id="tabOps">오퍼레이터 정보</button>
     <button id="tabList">장비 목록</button>
   </div>
@@ -329,6 +327,14 @@
     </div>
   </div>
 
+  <!-- 가이드: 내용은 아직 없다 -->
+  <div id="modeGuide" class="hidden">
+    <div class="card">
+      <h2>가이드</h2>
+      <div class="hint">준비 중입니다.</div>
+    </div>
+  </div>
+
   <!-- 오퍼레이터 정보 -->
   <div id="modeOps" class="hidden">
     <div class="info">
@@ -468,6 +474,9 @@ function gearProblems(gear, sets) {
       bad('궁충은 0~3단조의 숫자 4개여야 합니다');
     }
     if (!Array.isArray(g.옵션) || !g.옵션.every(o => typeof o === 'string')) bad('옵션은 [ ] 안에 따옴표로 감싼 글자로 적어야 합니다');
+  }
+  for (const [name, s] of Object.entries(sets)) {
+    for (const word of s.강조 ?? []) if (!s.효과.some(t => t.includes(word))) problems.push(`${name} 세트: 강조에 적은 "${word}"이(가) 효과에 없습니다`);
   }
   return problems;
 }
@@ -1470,7 +1479,7 @@ function renderGearResult() {
   const s = gearSetting();
   const $ = id => document.getElementById(id);
   $('gearWeaponLevel').disabled = s.weaponType === 'none';
-  $('gearSetInfo').replaceChildren(...(SETS[s.set]?.효과 || []).map(t => make('div', '', t)));
+  $('gearSetInfo').replaceChildren(...(SETS[s.set] ? setText(s.set) : []).map(t => h('div', {}, t)));
 
   const member = team.find(m => m.name === gearTarget && m.name);
   const req = member ? calcTeam(team.filter(m => m.name), cycle, getOpPresets()).find(r => r.name === member.name).reqPct : s.req;
@@ -1632,7 +1641,7 @@ function renderOpInfo() {
 
 // ===== 탭 전환 =====
 // [탭 버튼, 화면]
-const TABS = [['tab0', 'calc'], ['tabList', 'modeList'], ['tabOps', 'modeOps']];
+const TABS = [['tab0', 'calc'], ['tabGuide', 'modeGuide'], ['tabList', 'modeList'], ['tabOps', 'modeOps']];
 
 function switchTab(selected) {
   for (const [tab, view] of TABS) {
