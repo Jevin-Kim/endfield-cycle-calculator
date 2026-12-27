@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>선택창 UI 초안</title>
+<!-- 실제 계산기(index.html)와 별개인 초안이다. 데이터는 ../data 를 읽기만 하고 아무것도 저장하지 않는다. -->
+<style>
+  :root {
+    --bg: #1A1D20; --card: #24282D; --card2: #2E3339; --line: #3A4048;
+    --text: #F5F5F7; --muted: #A9AEB4; --accent: #FFD200; --ink: #1A1D20;
+    --물리: #C9CDD2; --열기: #FF6B45; --냉기: #35C9DC; --전기: #F2B707; --자연: #A5C73B;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--text); font: 15px/1.5 'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; }
+  button, select, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .wrap { max-width: 1100px; margin: 0 auto; }
+  h1 { font-size: 1.25rem; margin: 4px 0 12px; }
+  h2 { font-size: 1.05rem; margin: 0 0 12px; }
+  .muted { color: var(--muted); font-size: 0.82rem; }
+  .hi { color: var(--accent); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+  .btn { min-height: 40px; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card2); }
+  .btn.main, .seg button[aria-pressed=true], .chip[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--ink); font-weight: 600; }
+  .seg { display: flex; }
+  .seg button { flex: 1; min-height: 38px; padding: 4px 12px; border: 1px solid var(--line); background: var(--card2); white-space: nowrap; }
+  .seg button + button { border-left: 0; }
+  .seg button:first-child { border-radius: 8px 0 0 8px; }
+  .seg button:last-child { border-radius: 0 8px 8px 0; }
+  .tabs { margin-bottom: 14px; }
+  .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+  .chip { flex: none; min-height: 34px; padding: 4px 12px; border-radius: 17px; border: 1px solid var(--line); background: none; font-size: 0.85rem; }
+
+  /* 초상화 */
+  .face { position: relative; display: block; width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: 6px 6px 0 0; background: var(--card2); border-bottom: 3px solid var(--el, var(--line)); }
+  .face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .face i { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-size: 1.5rem; font-weight: 700; color: var(--muted); }
+  .op { display: block; width: 100%; padding: 0; border: 0; border-radius: 6px; background: none; text-align: center; position: relative; }
+  .op b { display: block; padding-top: 4px; font-size: 0.78rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+  .op small { display: block; font-size: 0.7rem; color: var(--muted); }
+  .op.on .face { outline: 3px solid var(--accent); }
+  .op .badge { position: absolute; z-index: 1; top: 4px; left: 4px; min-width: 22px; padding: 1px 5px; border-radius: 4px; background: var(--accent); color: var(--ink); font-size: 0.75rem; font-weight: 700; }
+
+  /* 오퍼레이터 목록: 좁으면 묶음, 넓으면 속성 × 직군 표 */
+  .op-tools { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 10px; }
+  .group h3 { display: flex; align-items: center; gap: 8px; margin: 14px 0 8px; font-size: 0.92rem; }
+  .group h3::before { content: ''; width: 10px; height: 10px; border-radius: 2px; background: var(--el, var(--muted)); }
+  .group-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 10px 8px; align-items: start; }
+  .matrix { display: none; grid-template-columns: 52px repeat(6, 1fr); }
+  .matrix > * { padding: 8px 6px; border-top: 1px solid var(--line); }
+  .matrix .col { position: sticky; top: -12px; z-index: 2; background: var(--card); border-top: 0; text-align: center; font-weight: 600; font-size: 0.88rem; }
+  .matrix .rowname { display: flex; align-items: center; font-weight: 700; color: var(--el); border-left: 4px solid var(--el); padding-left: 8px; }
+  .matrix .cell { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; align-content: start; align-items: start; border-left: 1px solid var(--line); }
+
+  /* 팀 */
+  .team { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .member select { width: 100%; margin-top: 6px; min-height: 38px; padding: 4px; border-radius: 6px; border: 1px solid var(--line); background: var(--card2); font-size: 0.8rem; }
+  .empty { display: grid; place-items: center; width: 100%; aspect-ratio: 1; border: 1.5px dashed #5a626c; border-radius: 6px; background: none; color: var(--muted); font-size: 1.5rem; }
+
+  /* 장비 */
+  .loadout { padding: 12px 0; border-top: 1px solid var(--line); }
+  .loadout:first-of-type { border-top: 0; padding-top: 0; }
+  .loadout-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .loadout-head .face { width: 44px; flex: none; border-radius: 6px; }
+  .loadout-head .grow { flex: 1; min-width: 0; }
+  .loadout-head .total { font-size: 1.2rem; font-weight: 700; color: var(--accent); white-space: nowrap; }
+  .slots { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  .slot { min-height: 62px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card2); text-align: left; line-height: 1.3; }
+  .slot span { display: block; font-size: 0.74rem; color: var(--muted); }
+  .slot b { display: block; font-size: 0.84rem; font-weight: 600; }
+  .slot.blank { border-style: dashed; background: none; }
+  .slot.now { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+
+  .set { display: block; width: 100%; margin-bottom: 8px; padding: 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card2); text-align: left; }
+  .set.now { border-color: var(--accent); }
+  .set-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .set-head b { font-size: 1rem; }
+  .set p, .effect p { margin: 4px 0 0; font-size: 0.83rem; color: #D3D6DA; line-height: 1.45; }
+  .effect { padding: 10px 12px; margin: 8px 0 12px; border-left: 3px solid var(--accent); background: var(--card2); }
+  .gears { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+  .gear { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card2); text-align: left; }
+  .gear.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .gear > b { display: block; margin-bottom: 4px; font-size: 0.92rem; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; font-size: 0.82rem; }
+  .stats span { display: flex; justify-content: space-between; gap: 6px; color: var(--muted); }
+  .stats span.wide { grid-column: 1 / -1; }
+  .stats em { font-style: normal; color: var(--text); font-weight: 600; }
+  .stats .fit, .stats .fit em { color: var(--accent); }
+  .stats .ult { margin-top: 4px; padding: 3px 8px; border-radius: 4px; background: var(--accent); color: var(--ink); font-weight: 600; }
+  .stats .ult em { color: var(--ink); }
+
+  /* 선택창: 휴대폰은 화면 전체, PC는 가운데 창 */
+  dialog { width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; background: var(--card); color: var(--text); }
+  dialog[open] { display: flex; flex-direction: column; }
+  dialog::backdrop { background: rgb(0 0 0 / 0.65); }
+  .sheet-top { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .sheet-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .sheet-title h2 { margin: 0; }
+  .sheet-body { flex: 1; overflow-y: auto; padding: 12px 14px 24px; overscroll-behavior: contain; }
+  .sheet-foot { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--line); }
+  .sheet-foot div { flex: 1; min-width: 0; font-size: 0.85rem; }
+  .strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .strip .op .face, .strip .empty { width: 56px; margin: 0 auto; }
+  .strip .now .face, .strip .empty.now { outline: 3px solid var(--accent); outline-offset: 1px; color: var(--accent); }
+  .strip .slot { min-height: 54px; padding: 6px 7px; }
+  .strip .slot b { font-size: 0.72rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .bar .seg { flex: 1; }
+  .bar .seg button { padding: 4px 6px; font-size: 0.85rem; }
+  .panes .gear-pane { display: none; }
+  .panes.picked .set-pane { display: none; }
+  .panes.picked .gear-pane { display: block; }
+
+  /* 오퍼레이터 정보 */
+  .profile { display: flex; gap: 14px; align-items: center; }
+  .profile .face { width: 96px; flex: none; border-radius: 8px; }
+  .profile h2 { font-size: 1.3rem; margin: 0 0 6px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.85rem; }
+  .tags b { font-weight: 600; }
+  .info-list { display: none; }
+
+  @media (max-width: 480px) { body { padding: 10px; } .card { padding: 12px; } }
+  @media (min-width: 900px) {
+    dialog { width: min(1120px, 94vw); height: min(800px, 92vh); margin: auto; border-radius: 14px; border: 1px solid var(--line); }
+    .slots { grid-template-columns: repeat(4, 1fr); }
+    .team { grid-template-columns: repeat(4, 150px); gap: 16px; }
+    dialog .matrix { display: grid; }
+    dialog .groups, dialog .by { display: none; }
+    .op-tools { grid-template-columns: minmax(0, 320px); }
+    .panes, .panes.picked { display: grid; grid-template-columns: 360px 1fr; gap: 18px; height: 100%; }
+    .panes .set-pane, .panes.picked .set-pane { display: block; overflow-y: auto; padding-right: 6px; }
+    .panes .gear-pane { display: block; overflow-y: auto; }
+    .back { display: none; }
+    dialog .gear-body { overflow: hidden; padding-bottom: 14px; }
+    .info { display: grid; grid-template-columns: 330px 1fr; gap: 14px; align-items: start; }
+    .info-list { display: block; position: sticky; top: 14px; max-height: calc(100vh - 28px); overflow-y: auto; }
+    .info-list .op-tools { grid-template-columns: minmax(0, 1fr); }
+    .info .change { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>선택창 UI 초안</h1>
+  <div class="seg tabs" id="tabs"></div>
+  <div id="page"></div>
+</div>
+<dialog id="sheet"></dialog>
+
+<script src="../data/operators.js"></script>
+<script>for (const n of OPERATOR_FILES) document.write(`<script src="../data/operators/${encodeURIComponent(n)}.js"><\/script>`);</script>
+<script src="../data/gear.js"></script>
+<script>
+const ELEMENTS = ['물리', '열기', '냉기', '전기', '자연'];
+const CLASSES = ['가드', '스트라이커', '캐스터', '서포터', '디펜더', '뱅가드'];
+const SLOTS = [['top', '방어구', '방어구'], ['glove', '장갑', '장갑'], ['part1', '부품', '부품 1'], ['part2', '부품', '부품 2']];
+const SINGLE = '단일 장비';
+const FACES = window.FACES || null; // 한 파일로 묶을 때 그림을 여기에 넣는다
+const OPS = Object.entries(OPERATORS).filter(([, o]) => o.정보).map(([name, o]) => ({ name, star: Number(o.정보.등급.slice(1)), ...o.정보 }))
+  .sort((a, b) => b.star - a.star || a.name.localeCompare(b.name));
+const person = n => n.replace(/\(.*\)$/, '');
+const opOf = n => OPS.find(o => o.name === n);
+const gearIn = (set, part) => Object.entries(GEAR).filter(([, g]) => (g.세트 || SINGLE) === set && (!part || g.부위 === part));
+
+let tab = 'calc', team = ['', '', '', ''], gear = {}, infoName = '로시', listSet = '청파';
+let groupBy = '속성', only = '', query = '', forge = 3, ultOnly = false;
+
+const h = (tag, props = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'on') e.addEventListener('click', v);
+    else if (k === 'style') e.style.cssText = v;
+    else if (k in e && k !== 'list') e[k] = v;
+    else e.setAttribute(k, v);
+  }
+  e.append(...kids.flat(Infinity).filter(x => x !== null && x !== undefined && x !== false));
+  return e;
+};
+const color = el => `--el: var(--${el})`;
+const face = name => {
+  const img = h('img', { alt: '', src: FACES ? FACES[person(name)] : `초상화/${encodeURIComponent(person(name))}.webp` });
+  img.addEventListener('error', () => img.remove()); // 그림이 없으면 이름 첫 글자가 보인다
+  return h('span', { className: 'face', style: color(opOf(name).속성) }, h('i', {}, name[0]), img);
+};
+const seg = (items, now, on) => h('div', { className: 'seg' }, items.map(([v, t]) => h('button', { 'aria-pressed': v === now, on: () => on(v) }, t)));
+const chips = (items, now, on) => h('div', { className: 'chips' }, items.map(([v, t]) => h('button', { className: 'chip', 'aria-pressed': v === now, on: () => on(v) }, t)));
+
+/* ---------- 오퍼레이터 목록 (선택창과 정보 화면이 함께 쓴다) ---------- */
+function opCatalog({ onPick, badge = () => '', current = '' }, redraw) {
+  const tile = (o, sub) => h('button', { className: 'op' + (badge(o.name) || o.name === current ? ' on' : ''), on: () => onPick(o.name), 'aria-label': `${o.name}, ${o.속성} ${o.직군}` },
+    badge(o.name) && h('span', { className: 'badge' }, badge(o.name)), face(o.name), h('b', {}, o.name), sub && h('small', {}, sub));
+  const other = groupBy === '속성' ? '직군' : '속성';
+  const body = h('div');
+  const draw = () => {
+    const found = OPS.filter(o => o.name.includes(query.trim()));
+    const keys = groupBy === '속성' ? ELEMENTS : CLASSES;
+    const groups = keys.map(k => [k, found.filter(o => o[groupBy] === k && (!only || o[other] === only))]).filter(([, l]) => l.length);
+    body.replaceChildren(
+      h('div', { className: 'groups' }, groups.map(([k, list]) => h('section', { className: 'group', style: groupBy === '속성' ? color(k) : '' },
+        h('h3', {}, k, h('span', { className: 'muted' }, `${list.length}명`)), h('div', { className: 'group-grid' }, list.map(o => tile(o, o[other]))))),
+        groups.length ? null : h('p', { className: 'muted' }, '조건에 맞는 오퍼레이터가 없습니다. 검색어나 필터를 지워 보세요.')),
+      h('div', { className: 'matrix' }, h('div', { className: 'col' }), CLASSES.map(c => h('div', { className: 'col' }, c)),
+        ELEMENTS.flatMap(e => [h('div', { className: 'rowname', style: color(e) }, e),
+          ...CLASSES.map(c => h('div', { className: 'cell' }, found.filter(o => o.속성 === e && o.직군 === c).map(o => tile(o))))])));
+  };
+  draw();
+  const search = h('input', { type: 'search', placeholder: '이름으로 찾기', value: query, className: 'btn', style: 'width:100%', 'aria-label': '이름으로 찾기' });
+  search.addEventListener('input', () => { query = search.value; draw(); });
+  return h('div', {}, h('div', { className: 'op-tools' }, search,
+    h('div', { className: 'by' }, seg([['속성', '속성별'], ['직군', '직군별']], groupBy, v => { groupBy = v; only = ''; redraw(); })),
+    h('div', { className: 'by' }, chips([['', `모든 ${other}`], ...(other === '직군' ? CLASSES : ELEMENTS).map(x => [x, x])], only, v => { only = v; redraw(); }))), body);
+}
+
+/* ---------- 팀 선택창: 고르면 다음 빈 칸으로 넘어간다 ---------- */
+const sheet = document.getElementById('sheet');
+const keepScroll = draw => { // 다시 그려도 보던 위치를 지킨다
+  const tops = [...sheet.querySelectorAll('.sheet-body, .set-pane, .chips')].map(e => [e.scrollTop, e.scrollLeft]);
+  draw();
+  [...sheet.querySelectorAll('.sheet-body, .set-pane, .chips')].forEach((e, i) => { if (tops[i]) [e.scrollTop, e.scrollLeft] = tops[i]; });
+};
+const openSheet = () => { if (!sheet.open) sheet.showModal(); };
+const closeSheet = () => { sheet.close(); };
+sheet.addEventListener('close', () => { query = ''; only = ''; render(); });
+sheet.addEventListener('click', e => { if (e.target === sheet) closeSheet(); });
+
+function teamSheet(at) {
+  const pick = name => {
+    const used = team.findIndex(n => n === name);
+    if (used >= 0) { team[used] = ''; return keepScroll(() => teamSheet(used)); }
+    const same = team.findIndex(n => n && person(n) === person(name)); // 결(지혜)와 결(의지)는 서로 바꾼다
+    team[same >= 0 ? same : at] = name;
+    const next = team.indexOf('');
+    if (next < 0) return closeSheet();
+    keepScroll(() => teamSheet(same >= 0 ? at : next));
+  };
+  sheet.replaceChildren(
+    h('div', { className: 'sheet-top' },
+      h('div', { className: 'sheet-title' }, h('h2', {}, '팀 편성'), h('button', { className: 'btn', on: closeSheet }, '닫기')),
+      h('div', { className: 'strip' }, team.map((n, i) => n
+        ? h('button', { className: 'op' + (i === at ? ' now' : ''), on: () => keepScroll(() => teamSheet(i)) }, face(n), h('b', {}, n))
+        : h('button', { className: 'empty' + (i === at ? ' now' : ''), 'aria-label': `${i + 1}번 빈 칸`, on: () => keepScroll(() => teamSheet(i)) }, String(i + 1))))),
+    h('div', { className: 'sheet-body' }, opCatalog({ onPick: pick, badge: n => team.includes(n) ? String(team.indexOf(n) + 1) : '' }, () => keepScroll(() => teamSheet(at)))),
+    h('div', { className: 'sheet-foot' }, h('div', { className: 'muted' }, team[at] ? `${team[at]} 자리를 바꿉니다. 고른 사람을 다시 누르면 빠집니다.` : `${at + 1}번 자리를 고르세요.`),
+      h('button', { className: 'btn main', on: closeSheet }, '완료')));
+  openSheet();
+}
+
+/* ---------- 장비 선택창: 세트 → 장비, 고르면 다음 부위로 넘어간다 ---------- */
+const gearOf = name => gear[name] ??= { by: 'slots', total: 100, top: null, glove: null, part1: null, part2: null };
+const ultOf = x => x ? GEAR[x.name].궁충?.[x.forge] ?? 0 : 0;
+const setCounts = g => {
+  const count = {};
+  for (const [id] of SLOTS) if (g[id] && GEAR[g[id].name].세트) count[GEAR[g[id].name].세트] = (count[GEAR[g[id].name].세트] || 0) + 1;
+  return count;
+};
+const activeSet = g => Object.entries(setCounts(g)).find(([, n]) => n >= 3)?.[0];
+const total = g => g.by === 'total' ? Math.max(0, g.total - 100) : SLOTS.reduce((s, [id]) => s + ultOf(g[id]), 0) + (SETS[activeSet(g)]?.궁충 || 0);
+const setNames = () => [...Object.keys(SETS), SINGLE];
+const setText = n => SETS[n]?.효과 ?? ['세트효과가 없는 장비입니다. 궁충은 세트 장비보다 조금 높습니다.'];
+
+function setButton(n, now, on) {
+  const ult = gearIn(n).filter(([, g]) => g.궁충).length;
+  return h('button', { className: 'set' + (now ? ' now' : ''), on },
+    h('span', { className: 'set-head' }, h('b', {}, n), h('span', { className: ult ? 'hi' : 'muted' }, ult ? `궁충 장비 ${ult}개` : '궁충 장비 없음')),
+    setText(n).map(t => h('p', {}, t)));
+}
+
+function gearCard(name, op, picked, on) {
+  const g = GEAR[name];
+  const fit = [op?.주요능력치, op?.보조능력치];
+  const stats = g.옵션.map(o => {
+    const [, label, value] = o.match(/^(.*?)\s*([+-]?[\d.]+%?)$/) || [, o, ''];
+    return h('span', { className: (fit.includes(label) ? 'fit' : '') + (label.length > 6 ? ' wide' : '') }, label, h('em', {}, value));
+  });
+  if (g.궁충) stats.push(h('span', { className: 'ult wide' }, '궁극기 충전 효율', h('em', {}, `+${g.궁충[forge]}%`)));
+  return h(on ? 'button' : 'div', { className: 'gear' + (picked ? ' on' : ''), ...(on && { on }) }, h('b', {}, name),
+    h('span', { className: 'stats' }, stats));
+}
+// 오퍼레이터의 주요·보조 능력치가 붙은 장비를 앞에 둔다
+const byFit = op => ([, a], [, b]) => {
+  const score = g => op ? g.옵션.some(o => o.startsWith(op.주요능력치)) * 2 + g.옵션.some(o => o.startsWith(op.보조능력치)) : 0;
+  return !!b.궁충 - !!a.궁충 || score(b) - score(a);
+};
+const forgeSeg = redraw => seg([0, 1, 2, 3].map(n => [n, `${n}단조`]), forge, v => { forge = v; redraw(); });
+
+function gearSheet(name, at, set) {
+  const g = gearOf(name), op = opOf(name);
+  const [, part] = SLOTS.find(([id]) => id === at);
+  const again = (a, s) => keepScroll(() => gearSheet(name, a, s));
+  const counts = setCounts(g), full = activeSet(g);
+  const list = set ? gearIn(set, part).sort(byFit(op)) : [];
+  const choose = n => {
+    const same = g[at]?.name === n && g[at].forge === forge;
+    g[at] = same ? null : { name: n, forge };
+    const next = SLOTS.find(([id]) => !g[id])?.[0];
+    again(same || !next ? at : next, set);
+    if (!same) toTop();
+  };
+  const toTop = () => sheet.querySelectorAll('.sheet-body, .gear-pane').forEach(e => { e.scrollTop = 0; });
+  const sets = setNames().filter(n => gearIn(n, part).length && (!ultOnly || gearIn(n).some(([, x]) => x.궁충)));
+  sheet.replaceChildren(
+    h('div', { className: 'sheet-top' },
+      h('div', { className: 'sheet-title' }, h('h2', {}, `${name}의 장비`), h('button', { className: 'btn', on: closeSheet }, '닫기')),
+      h('div', { className: 'strip' }, SLOTS.map(([id, , t]) => h('button', { className: 'slot' + (g[id] ? '' : ' blank') + (id === at ? ' now' : ''), on: () => again(id, set) },
+        h('span', {}, t), h('b', {}, g[id]?.name ?? '비어 있음'))))),
+    h('div', { className: 'sheet-body gear-body' }, h('div', { className: 'panes' + (set ? ' picked' : '') },
+      h('div', { className: 'set-pane' },
+        h('div', { className: 'bar' }, h('button', { className: 'chip', 'aria-pressed': ultOnly, on: () => { ultOnly = !ultOnly; again(at, set); } }, '궁충 장비가 있는 세트만')),
+        sets.map(n => setButton(n, n === set, () => { again(at, n); toTop(); }))),
+      h('div', { className: 'gear-pane' }, set ? [
+        h('div', { className: 'bar' }, h('button', { className: 'btn back', on: () => { again(at, null); toTop(); } }, '세트 다시 고르기'), forgeSeg(() => again(at, set))),
+        h('div', { className: 'effect' }, h('b', {}, `${set}${SETS[set] ? ` (${counts[set] || 0}/3)` : ''}`), setText(set).map(t => h('p', {}, t))),
+        h('p', { className: 'muted', style: 'margin:0 0 8px' }, `${part} ${list.length}개. 노란 글자는 ${name}의 능력치(${op.주요능력치}, ${op.보조능력치})입니다.`),
+        list.length ? h('div', { className: 'gears' }, list.map(([n]) => gearCard(n, op, g[at]?.name === n, () => choose(n))))
+          : h('p', {}, `이 세트에는 ${part}이(가) 없습니다. 다른 세트를 고르세요.`),
+      ] : h('p', { className: 'muted' }, '먼저 왼쪽에서 세트를 고르세요.')))),
+    h('div', { className: 'sheet-foot' }, h('div', {}, h('b', { className: 'hi' }, `궁충 +${+total(g).toFixed(1)}%`), h('br'), full ? `${full} 세트효과 켜짐` : '세트효과 없음 (같은 세트 3개 필요)'),
+      h('button', { className: 'btn main', on: closeSheet }, '완료')));
+  openSheet();
+}
+
+/* ---------- 화면 ---------- */
+function calcPage() {
+  const members = team.filter(Boolean);
+  return [
+    h('div', { className: 'card' }, h('h2', {}, '팀 편성'), h('div', { className: 'team' }, team.map((n, i) => h('div', { className: 'member' }, n
+      ? [h('button', { className: 'op', 'aria-label': `${n} 바꾸기`, on: () => teamSheet(i) }, face(n), h('b', {}, n), h('small', {}, `${opOf(n).속성} ${opOf(n).직군}`)),
+        h('select', { 'aria-label': `${n} 잠재능력` }, [0, 1, 2, 3, 4, 5].map(l => h('option', {}, `잠재 ${l}`)))]
+      : h('button', { className: 'empty', 'aria-label': `${i + 1}번 오퍼레이터 고르기`, on: () => teamSheet(i) }, '+'))))),
+    h('div', { className: 'card' }, h('h2', {}, '내 장비의 궁충 (모드 2)'), members.length ? members.map(n => {
+      const g = gearOf(n), set = activeSet(g);
+      const sum = h('span', { className: 'total' }, `+${+total(g).toFixed(1)}%`);
+      const num = h('input', { type: 'number', className: 'btn', style: 'width:100%', value: g.total, 'aria-label': '게임 화면의 궁극기 충전 효율' });
+      num.addEventListener('input', () => { g.total = Number(num.value) || 0; sum.textContent = `+${+total(g).toFixed(1)}%`; });
+      return h('div', { className: 'loadout' }, h('div', { className: 'loadout-head' }, face(n), h('div', { className: 'grow' }, h('b', {}, n),
+        h('div', { className: 'muted' }, g.by === 'total' ? '게임 화면의 숫자를 적으세요' : set ? `${set} 세트효과 켜짐` : '부위를 눌러 장비를 고르세요')), sum),
+        h('div', { style: 'margin-bottom:8px' }, seg([['total', '합계 입력'], ['slots', '장비 선택']], g.by, v => { g.by = v; render(); })),
+        g.by === 'total' ? num : h('div', { className: 'slots' }, SLOTS.map(([id, , t]) => {
+          const x = g[id];
+          return h('button', { className: 'slot' + (x ? '' : ' blank'), on: () => gearSheet(n, id, x ? GEAR[x.name].세트 || SINGLE : set ?? null) },
+            h('span', {}, t + (x && GEAR[x.name].궁충 ? ` ${x.forge}단조` : '')), h('b', {}, x?.name ?? '고르기'), x && ultOf(x) ? h('span', { className: 'hi', style: 'color:var(--accent)' }, `궁충 +${ultOf(x)}%`) : null);
+        })));
+    }) : h('p', { className: 'muted' }, '팀을 먼저 편성하세요.')),
+  ];
+}
+
+function infoPage() {
+  const o = opOf(infoName), d = OPERATORS[infoName];
+  const catalog = () => opCatalog({ current: infoName, onPick: n => { infoName = n; if (sheet.open) closeSheet(); else render(); } }, () => sheet.open ? keepScroll(infoSheet) : render());
+  const infoSheet = () => {
+    sheet.replaceChildren(h('div', { className: 'sheet-top' }, h('div', { className: 'sheet-title', style: 'margin:0' }, h('h2', {}, '오퍼레이터 찾기'), h('button', { className: 'btn', on: closeSheet }, '닫기'))),
+      h('div', { className: 'sheet-body' }, catalog()));
+    openSheet();
+  };
+  return [h('div', { className: 'info' }, h('div', { className: 'card info-list' }, catalog()), h('div', {},
+    h('div', { className: 'card' }, h('div', { className: 'profile' }, face(infoName), h('div', { style: 'flex:1' }, h('h2', {}, infoName),
+      h('div', { className: 'tags' }, [['등급', o.등급], ['속성', o.속성], ['직군', o.직군], ['무기', o.무기], ['능력치', `${o.주요능력치}, ${o.보조능력치}`], ['게이지', d.계산.궁극기게이지]].map(([k, v]) => h('span', {}, h('span', { className: 'muted' }, k + ' '), h('b', {}, String(v))))))),
+      h('button', { className: 'btn main change', style: 'width:100%;margin-top:12px', on: infoSheet }, '다른 오퍼레이터 찾기')),
+    [['배틀스킬', d.배틀스킬], ['연계스킬', d.연계스킬], ['궁극기', d.궁극기]].map(([t, s]) => h('div', { className: 'card' }, h('h2', { style: 'margin-bottom:2px' }, s.이름), h('div', { className: 'muted', style: 'margin-bottom:8px' }, [t, ...s.표기].join(', ')), s.설명.map(x => h('p', { style: 'margin:0 0 6px;font-size:.9rem' }, x)))) ))];
+}
+
+function gearPage() {
+  return [h('div', { className: 'card' }, h('h2', {}, '장비 목록'), h('div', { className: 'panes' + (listSet ? ' picked' : ''), style: 'height:auto' },
+    h('div', { className: 'set-pane' }, setNames().map(n => setButton(n, n === listSet, () => { listSet = n; render(); scrollTo(0, 0); }))),
+    h('div', { className: 'gear-pane' }, listSet ? [h('div', { className: 'bar' }, h('button', { className: 'btn back', on: () => { listSet = ''; render(); } }, '세트 다시 고르기'), forgeSeg(render)),
+      h('div', { className: 'effect' }, h('b', {}, listSet), setText(listSet).map(t => h('p', {}, t))),
+      ['방어구', '장갑', '부품'].map(p => { const l = gearIn(listSet, p); return l.length ? [h('h2', { style: 'margin:14px 0 8px' }, `${p} ${l.length}개`), h('div', { className: 'gears' }, l.sort(byFit()).map(([n]) => gearCard(n)))] : null; }).flat()] : null)))];
+}
+
+function render() {
+  document.getElementById('tabs').replaceChildren(...seg([['calc', '계산기'], ['info', '오퍼레이터 정보'], ['gear', '장비 목록']], tab, v => { tab = v; render(); }).children);
+  document.getElementById('page').replaceChildren(...{ calc: calcPage, info: infoPage, gear: gearPage }[tab]());
+}
+render();
+</script>
+</body>
+</html>
