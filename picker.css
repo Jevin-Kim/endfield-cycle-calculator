@@ -132,8 +132,6 @@ dialog::backdrop { background: rgb(0 0 0 / 0.65); }
 .hashtags .pills { gap: 6px; }
 .hashtag { min-height: 32px; padding: 3px 9px; border-radius: 6px; border: 1px solid #3c444d; background: none; color: var(--el, var(--text)); font: inherit; font-size: 0.88rem; font-weight: 600; cursor: pointer; }
 .hashtag:hover, .hashtag:focus-visible { border-color: currentColor; }
-.info-tools { display: flex; gap: 8px; margin-top: 12px; }
-.info-tools > * { flex: 1; min-width: 0; }
 .info-list { display: none; }
 
 @media (min-width: 900px) {
@@ -158,3 +156,30 @@ dialog::backdrop { background: rgb(0 0 0 / 0.65); }
   #gearList { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
   #gearList .combo { margin-top: 0; }
 }
+
+/* 길게 누르기와 설명창 */
+.hold, .hold * { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.hold { touch-action: manipulation; }
+.hold img { -webkit-user-drag: none; }
+#peek { height: fit-content; margin: auto; width: min(560px, calc(100vw - 24px)); max-height: min(80dvh, 760px); padding: 0; border: 1px solid #56606b; border-radius: 14px; background: var(--card); color: var(--text); overflow: hidden; }
+#peek[open] { display: flex; flex-direction: column; }
+#peek::backdrop { background: rgba(0, 0, 0, 0.6); }
+.peek-body { padding: 16px; overflow-y: auto; min-height: 0; }
+.peek-head { display: flex; align-items: center; gap: 12px; }
+.peek-head h2 { margin: 0; font-size: 1.15rem; }
+.peek-head .face { width: 56px; flex: none; border-radius: 8px; }
+.peek-body .card { border: 0; padding: 0; margin: 14px 0 10px; background: none; }
+.peek-foot { padding: 10px 16px; border-top: 1px solid #3c444d; }
+.peek-foot .btn { width: 100%; }
+
+/* 오퍼레이터 정보의 세 부분: 재능, 잠재능력, 스킬 */
+#opFindBtn { width: 100%; margin-top: 14px; }
+.part { margin-top: 26px; }
+.part > summary, .part-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-bottom: 10px; border-bottom: 2px solid var(--accent); }
+.part > summary h2, .part-head h2 { margin: 0; font-size: 1.2rem; }
+.part > summary { cursor: pointer; list-style: none; }
+.part > summary::-webkit-details-marker { display: none; }
+.part > summary::after { content: '펼치기'; color: var(--accent); font-size: 0.88rem; }
+.part[open] > summary::after { content: '접기'; }
+.part-head select { width: auto; }
+#opPotentials .op-stage:first-child { margin-top: 0; }

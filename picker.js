@@ -59,6 +59,64 @@ function matchOp(name, text) {
   return (byTag || word.length > 1) && Object.keys(TAG_KINDS).some(kind => tagsIn(name, kind).some(t => t.includes(tag)));
 }
 
+// ===== 길게 누르기 =====
+const HOLD_MS = 450;
+let held = false; // 길게 눌러 설명을 연 뒤, 손을 뗄 때 생기는 클릭을 막는다
+document.addEventListener('pointerdown', () => { held = false; }, true);
+document.addEventListener('click', e => {
+  if (!held || e.detail === 0) return; // 키보드로 누른 것은 막지 않는다
+  held = false;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
+// 길게 누르거나 오른쪽 클릭하면 open을 부른다. 누른 채 움직이면(스크롤) 그만둔다.
+function onHold(e, open) {
+  let timer = 0, from = null;
+  const stop = () => { clearTimeout(timer); timer = 0; };
+  e.classList.add('hold');
+  e.addEventListener('pointerdown', ev => {
+    stop();
+    if (ev.button !== 0) return;
+    from = ev;
+    timer = setTimeout(() => { timer = 0; held = true; open(); }, HOLD_MS);
+  });
+  e.addEventListener('pointermove', ev => { if (timer && Math.hypot(ev.clientX - from.clientX, ev.clientY - from.clientY) > 10) stop(); });
+  for (const type of ['pointerup', 'pointercancel', 'pointerleave']) e.addEventListener(type, stop);
+  e.addEventListener('contextmenu', ev => {
+    ev.preventDefault();
+    if (timer) held = true; // 손가락으로 누르는 중에 브라우저가 먼저 알린 경우
+    stop();
+    if (!peek.open) open();
+  });
+  e.addEventListener('dragstart', ev => ev.preventDefault());
+  return e;
+}
+
+// 선택창 위에도 뜨는 작은 설명창
+const peek = document.getElementById('peek');
+peek.addEventListener('click', e => { if (e.target === peek) peek.close(); });
+function openPeek(title, ...body) {
+  peek.setAttribute('aria-label', title);
+  peek.replaceChildren(h('div', { className: 'peek-body' }, body), h('div', { className: 'peek-foot' }, h('button', { className: 'btn main', on: () => peek.close() }, '닫기')));
+  if (!peek.open) peek.showModal();
+  peek.firstChild.scrollTop = 0;
+}
+// 오퍼레이터의 해시태그. 태그를 누르면 그 태그로 거른 목록을 redraw로 보여준다
+function peekTags(name, redraw) {
+  const info = infoOf(name);
+  const rows = tagRows(name, tag => { peek.close(); query = '#' + tag; redraw(); });
+  openPeek(`${name} 해시태그`, h('div', { className: 'peek-head' }, face(name), h('div', {}, h('h2', {}, name), info && h('div', { className: 'hint' }, `${info.등급} ${info.속성} ${info.직군}`))),
+    rows.length ? h('div', { className: 'hashtags' }, rows) : h('p', { className: 'hint' }, '등록된 해시태그가 없습니다.'));
+}
+const PEEK_SKILL = { heavy: '일반공격', battle: '배틀스킬', combo: '연계스킬', ult: '궁극기' };
+function peekSkill(name, skill) {
+  const op = infoOf(name) && OPERATORS[name];
+  const level = document.getElementById('opInfoLevel').value;
+  openPeek(`${name} ${SKILL_LABEL[skill]} 설명`, h('div', { className: 'peek-head' }, face(name), h('h2', {}, `${name} ${SKILL_LABEL[skill]}`)),
+    op ? [skillCard(op, PEEK_SKILL[skill]), h('div', { className: 'hint' }, `수치는 스킬 레벨 ${level} 기준입니다. 레벨은 오퍼레이터 정보에서 바꿉니다.`)]
+      : h('p', { className: 'hint' }, '등록된 스킬 설명이 없습니다.'));
+}
+
 // ===== 선택창 =====
 const sheet = document.getElementById('sheet');
 const openSheet = () => { if (!sheet.open) sheet.showModal(); };
@@ -82,10 +140,10 @@ function opCatalog({ names, onPick, badge = () => '', current = '' }, redraw) {
   const known = names.filter(infoOf).sort((a, b) => star(b) - star(a) || a.localeCompare(b));
   const others = names.filter(n => !infoOf(n)); // 직접 만든 오퍼레이터
   const other = groupBy === '속성' ? '직군' : '속성';
-  const tile = (name, sub) => h('button', {
+  const tile = (name, sub) => onHold(h('button', {
     className: 'op' + (badge(name) || name === current ? ' on' : ''), on: () => onPick(name), 'data-name': name,
     'aria-label': infoOf(name) ? `${name}, ${infoOf(name).속성} ${infoOf(name).직군}` : name,
-  }, badge(name) && h('span', { className: 'badge' }, badge(name)), face(name), h('b', {}, name), sub && h('small', {}, sub));
+  }, badge(name) && h('span', { className: 'badge' }, badge(name)), face(name), h('b', {}, name), sub && h('small', {}, sub)), () => peekTags(name, redraw));
   const group = (title, list, sub, element) => list.length > 0 && h('section', { className: 'group', style: elementColor(element) },
     h('h3', {}, title, h('span', { className: 'hint' }, `${list.length}명`)), h('div', { className: 'group-grid' }, list.map(n => tile(n, sub(n)))));
 
@@ -132,14 +190,14 @@ function teamSheet(at) {
   sheet.replaceChildren(
     h('div', { className: 'sheet-top' }, sheetTitle('팀 편성'),
       h('div', { className: 'strip' }, team.map((m, i) => m.name
-        ? h('button', { className: 'op' + (i === at ? ' now' : ''), on: () => again(i) }, face(m.name), h('b', {}, m.name))
+        ? onHold(h('button', { className: 'op' + (i === at ? ' now' : ''), on: () => again(i) }, face(m.name), h('b', {}, m.name)), () => peekTags(m.name, () => again(i)))
         : h('button', { className: 'empty' + (i === at ? ' now' : ''), 'aria-label': `${i + 1}번 빈칸`, on: () => again(i) }, String(i + 1))))),
     h('div', { className: 'sheet-body' }, opCatalog({
       names: Object.keys(presets), onPick: pick,
       badge: n => { const i = team.findIndex(m => m.name === n); return i < 0 ? '' : String(i + 1); },
     }, () => again(at))),
     h('div', { className: 'sheet-foot' },
-      h('div', { className: 'hint' }, team[at].name ? `${team[at].name} 자리를 바꿉니다. 고른 사람을 다시 누르면 빠집니다.` : `${at + 1}번 자리를 고르세요.`),
+      h('div', { className: 'hint' }, team[at].name ? `${team[at].name} 자리를 바꿉니다. 고른 사람을 다시 누르면 빠집니다.` : `${at + 1}번 자리를 고르세요.`, ' 길게 누르면 해시태그가 나옵니다.'),
       h('button', { className: 'btn main', on: closeSheet }, '완료')));
   openSheet();
 }

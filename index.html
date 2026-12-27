@@ -147,8 +147,9 @@
   .btn:disabled { opacity: 0.4; cursor: default; }
   .btn[aria-pressed=true] { background: var(--accent); color: #1A1D20; border-color: var(--accent); font-weight: 600; }
   .skill-row { margin-bottom: 14px; }
-  .skill-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 4px; }
-  .skill-btns .btn { padding: 10px 4px; }
+  .skill-btns { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px; margin-top: 4px; }
+  .skill-btns .btn { padding: 10px 4px; width: 100%; }
+  .skill-btns .btn:disabled { pointer-events: none; }
   #cycleList { list-style: none; margin: 0 0 12px; padding: 0; }
   .step { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
   .step-num { min-width: 20px; color: var(--muted); text-align: right; }
@@ -253,6 +254,7 @@
     </div>
     <div class="card">
       <h2>딜사이클</h2>
+      <div class="hint" style="margin-bottom:10px">버튼을 길게 누르면 스킬 설명이 나옵니다. PC에서는 오른쪽 클릭도 됩니다.</div>
       <div id="skillButtons"></div>
       <ol id="cycleList"></ol>
       <div style="text-align:center">
@@ -343,13 +345,24 @@
         <div class="card">
           <div class="profile" id="opProfile"></div>
           <div class="hashtags" id="opTags"></div>
-          <div class="info-tools">
-            <button class="btn main change" id="opFindBtn">다른 오퍼레이터 찾기</button>
-            <select id="opInfoLevel" aria-label="스킬 레벨"></select>
-          </div>
+          <button class="btn main change" id="opFindBtn">다른 오퍼레이터 찾기</button>
           <div class="hint">출처: 나무위키 (CC BY-NC-SA 2.0 KR)</div>
         </div>
-        <div id="opInfo"></div>
+        <div id="opInfo">
+          <div id="opUnsure"></div>
+          <details class="part" open>
+            <summary><h2>재능</h2></summary>
+            <div id="opTalents"></div>
+          </details>
+          <section class="part">
+            <div class="part-head"><h2>잠재능력</h2></div>
+            <div id="opPotentials"></div>
+          </section>
+          <section class="part">
+            <div class="part-head"><h2>스킬</h2><select id="opInfoLevel" aria-label="스킬 레벨"></select></div>
+            <div id="opSkills"></div>
+          </section>
+        </div>
       </div>
     </div>
   </div>
@@ -370,6 +383,7 @@
   <div class="hint" style="text-align:center">비공식 팬 사이트입니다. 초상화와 장비 그림의 저작권은 HYPERGRYPH와 GRYPHLINE에 있습니다.</div>
 </div>
 <dialog id="sheet"></dialog>
+<dialog id="peek"></dialog>
 
 <script src="data/operators.js"></script>
 <script>
@@ -738,10 +752,11 @@ function recalc() {
 
 // ===== 팀 편성과 딜사이클 (두 모드가 함께 쓴다) =====
 // team: 4칸, { name: 오퍼레이터 이름(빈칸은 ''), reduce: 돌파 게이지 감소 %, potential: 잠재 단계 0~5 }
-// cycle: 사용 순서대로 { name, skill: 'battle'|'combo'|'ult', terms: [발동한 특수효과 이름. 두 번 발동하면 두 번 적는다] }
+// cycle: 사용 순서대로 { name, skill: 'heavy'|'battle'|'combo'|'ult', terms: [발동한 특수효과 이름. 두 번 발동하면 두 번 적는다] }
 const TEAM_KEY = storageKey('endfield_team');
 const TEAM_SIZE = 4;
-const SKILL_LABEL = { battle: '배틀스킬', combo: '연계스킬', ult: '궁극기' };
+// 강력한 일격(heavy)은 순서를 적어 두는 용도라 회복에 더하지 않는다
+const SKILL_LABEL = { heavy: '강력한 일격', battle: '배틀스킬', combo: '연계스킬', ult: '궁극기' };
 let team = [];
 let cycle = [];
 let mode = 1; // 1: 사이클을 먼저 짜고 장비를 추천받는다. 2: 장비를 먼저 넣고 사이클을 짠다
@@ -802,7 +817,7 @@ function calcTeam(members, steps, presets) {
 
 // 이 기술로 발동할 수 있는 추가 회복 (화면에서 만든 프리셋은 발동 기술을 모르므로 둘 다 허용)
 function stepTerms(op, skill) {
-  if (skill === 'ult') return [];
+  if (skill === 'ult' || skill === 'heavy') return [];
   if (skill === 'event') return (op.terms || []).filter(t => t.trigger === EVENT);
   return (op.terms || []).filter(t => !t.trigger || t.trigger === SKILL_LABEL[skill]);
 }
@@ -912,8 +927,9 @@ function renderTeamSlots(ops) {
       return slot;
     }
     const info = infoOf(m.name);
-    slot.append(h('button', { className: 'op', 'aria-label': `${m.name} 바꾸기`, on: () => teamSheet(i), 'data-pick': i },
-      face(m.name), h('b', {}, m.name), info && h('small', {}, `${info.속성} ${info.직군}`), h('small', {}, `게이지 ${ops[m.name].h}`)));
+    slot.append(onHold(h('button', { className: 'op', 'aria-label': `${m.name} 바꾸기`, on: () => teamSheet(i), 'data-pick': i },
+      face(m.name), h('b', {}, m.name), info && h('small', {}, `${info.속성} ${info.직군}`), h('small', {}, `게이지 ${ops[m.name].h}`)),
+      () => peekTags(m.name, () => teamSheet(i))));
     if (ops[m.name].byLevel) {
       const potential = make('select', '', undefined, { potential: i });
       potential.setAttribute('aria-label', `${m.name} 잠재능력 단계`);
@@ -961,7 +977,9 @@ function renderSkillButtons(ops, gauges) {
         updateTeam();
       });
       b.disabled = skill === 'ult' && cycle.some(s => s.name === m.name && s.skill === 'ult');
-      buttons.append(b);
+      const box = h('span', {}, b); // 못 누르는 버튼도 길게 누를 수 있게 감싼다
+      onHold(box, () => peekSkill(m.name, skill));
+      buttons.append(box);
     }
     for (const t of stepTerms(ops[m.name], 'event')) { // 본인의 스킬과 따로 발동하는 회복
       buttons.append(makeButton('+ ' + t.label, { slot, skill: 'event-' + t.name }, () => {
@@ -1600,21 +1618,21 @@ function opInfoSheet() {
   openSheet();
 }
 
+const infoTexts = lines => lines.map(t => make('p', 'op-text', t));
+const infoCard = (title, name, tags, ...body) => h('div', { className: 'card' }, h('h2', {}, name),
+  h('div', { className: 'hint op-tags' }, [title, ...tags].join(' · ')), body);
+// 스킬 하나의 설명과 고른 레벨의 수치
+function skillCard(op, key) {
+  const skill = op[key];
+  const level = Number(document.getElementById('opInfoLevel').value);
+  return infoCard(SKILL_SECTIONS.find(([k]) => k === key)[1], skill.이름, skill.표기 ?? [], infoTexts(skill.설명),
+    Object.entries(skill.수치 ?? {}).map(([label, v]) => h('div', { className: 'stat' },
+      h('span', {}, label), h('b', {}, Array.isArray(v) ? v[level - 1] : v))));
+}
+
 function renderOpInfo() {
   const op = OPERATORS[infoName];
   if (!op) return;
-  const level = Number(document.getElementById('opInfoLevel').value);
-  const card = (title, name, tags = []) => {
-    const e = make('div', 'card');
-    e.append(make('h2', '', name), make('div', 'hint op-tags', [title, ...tags].join(' · ')));
-    return e;
-  };
-  const texts = lines => lines.map(t => make('p', 'op-text', t));
-  const stat = (label, value) => {
-    const e = make('div', 'stat');
-    e.append(make('span', '', label), make('b', '', value));
-    return e;
-  };
   const info = op.정보 ?? {};
   document.getElementById('opProfile').replaceChildren(face(infoName), h('div', {}, h('h2', {}, infoName),
     h('div', { className: 'tags' }, [['등급', info.등급], ['속성', info.속성], ['직군', info.직군], ['무기', info.무기],
@@ -1622,31 +1640,13 @@ function renderOpInfo() {
       .filter(([, v]) => v).map(([k, v]) => h('span', {}, h('span', {}, k + ' '), h('b', {}, String(v)))))));
   document.getElementById('opTags').replaceChildren(...tagRows(infoName, tag => { query = '#' + tag; opInfoSheet(); }));
 
-  const cards = [];
-  if (op.계산.확인필요) {
-    const e = make('div', 'card');
-    e.append(make('h2', '', '확인 필요'), ...op.계산.확인필요.map(t => make('p', 'op-text unsure', t)));
-    cards.push(e);
-  }
-  for (const [key, title] of SKILL_SECTIONS) {
-    const skill = op[key];
-    if (!skill) continue;
-    const e = card(title, skill.이름, skill.표기);
-    e.append(...texts(skill.설명), ...Object.entries(skill.수치 ?? {}).map(([label, v]) => stat(label, Array.isArray(v) ? v[level - 1] : v)));
-    cards.push(e);
-  }
-  for (const t of op.재능 ?? []) {
-    const e = card('재능', t.이름, t.종류 ? [t.종류] : []);
-    for (const [stage, lines] of Object.entries(t.단계)) e.append(make('div', 'op-stage', stage), ...texts(lines));
-    cards.push(e);
-  }
-  if (op.잠재능력) {
-    const e = make('div', 'card');
-    e.append(make('h2', '', '잠재능력'));
-    op.잠재능력.forEach((p, i) => e.append(make('div', 'op-stage', `${i + 1}단계 · ${p.이름}`), ...texts(p.설명)));
-    cards.push(e);
-  }
-  document.getElementById('opInfo').replaceChildren(...cards);
+  document.getElementById('opUnsure').replaceChildren(...(op.계산.확인필요 ? [h('div', { className: 'card' }, h('h2', {}, '확인 필요'),
+    op.계산.확인필요.map(t => make('p', 'op-text unsure', t)))] : []));
+  document.getElementById('opTalents').replaceChildren(...(op.재능 ?? []).map(t => infoCard('재능', t.이름, t.종류 ? [t.종류] : [],
+    Object.entries(t.단계).map(([stage, lines]) => [make('div', 'op-stage', stage), infoTexts(lines)]))));
+  document.getElementById('opPotentials').replaceChildren(h('div', { className: 'card' },
+    (op.잠재능력 ?? []).map((p, i) => [make('div', 'op-stage', `${i + 1}단계 · ${p.이름}`), infoTexts(p.설명)])));
+  document.getElementById('opSkills').replaceChildren(...SKILL_SECTIONS.filter(([key]) => op[key]).map(([key]) => skillCard(op, key)));
 }
 
 // ===== 탭 전환 =====

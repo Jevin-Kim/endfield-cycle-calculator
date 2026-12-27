@@ -33,9 +33,10 @@
     choose('opPresetSelect', '기본');
     for (let i = 0; i < 4; i++) pick(i, '');
     for (const key of [OP_PRESET_KEY, MY_GEAR_KEY, SAVED_KEY]) localStorage.removeItem(key); // 점검 전용 저장 공간
+    if (el('peek').open) el('peek').close();
     if (el('sheet').open) el('sheet').close();
     pickForge = 0;
-    gearQuery = '';
+    gearQuery = query = only = '';
     listSet = '';
     for (const id of ['listPart', 'listOption']) choose(id, '');
     loadMyGear();
@@ -643,6 +644,64 @@
     }
     const { 계산, 배틀스킬 } = OPERATORS['탕탕'];
     same(배틀스킬.수치['와류마다 스킬 게이지 반환'], String(계산.특수효과[0].스킬게이지반환));
+  });
+
+  test('오퍼레이터 정보: 재능, 잠재능력, 스킬 순서로 나오고 재능을 접은 상태가 이어진다', () => {
+    click('tabOps');
+    showOp('로시');
+    same([...el('opInfo').querySelectorAll('.part h2')].map(e => e.textContent).filter(t => ['재능', '잠재능력', '스킬'].includes(t)).join(), '재능,잠재능력,스킬');
+    same([...el('opSkills').querySelectorAll('.op-tags')].map(e => e.textContent.split(' · ')[0]).join(), '일반 공격,배틀스킬,연계스킬,궁극기');
+    const fold = el('opInfo').querySelector('details');
+    fold.querySelector('summary').click();
+    showOp('탕탕');
+    same(fold.open, false);
+    fold.open = true;
+  });
+
+  // ===== 길게 누르기 =====
+  const rightClick = e => e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+  test('길게 누르기: 팀 선택창에서 해시태그가 나오고, 사람은 바뀌지 않는다', () => {
+    el('teamSlots').querySelector('[data-pick="0"]').click();
+    rightClick(tile('로시'));
+    same(el('peek').open, true);
+    same([...el('peek').querySelectorAll('.hashtag')].length, Object.values(OPERATORS['로시'].태그).flat().length);
+    same(team[0].name, '');
+    [...el('peek').querySelectorAll('.hashtag')].find(b => b.textContent === '#방어 불능').click();
+    same(el('peek').open, false);
+    same([...el('sheet').querySelectorAll('.groups .op')].length, 4);
+  });
+  test('길게 누르기: 네 버튼에서 각 스킬의 설명이 나오고, 사이클은 그대로다', () => {
+    pick(0, '로시');
+    use(0, 'ult'); // 이미 넣어서 못 누르는 버튼에서도 나온다
+    for (const [skill, key] of [['heavy', '일반공격'], ['battle', '배틀스킬'], ['combo', '연계스킬'], ['ult', '궁극기']]) {
+      rightClick(skillButton(0, skill));
+      same(OPERATORS['로시'][key].설명.every(t => text('peek').includes(t)), true);
+      el('peek').close();
+    }
+    same(steps(), '로시 궁극기');
+  });
+  test('길게 누르기: 설명이 없는 오퍼레이터는 없다고 알려준다', () => {
+    pick(0, '기본');
+    rightClick(skillButton(0, 'battle'));
+    same(text('peek').includes('등록된 스킬 설명이 없습니다'), true);
+    el('peek').close();
+  });
+  test('강력한 일격: 사이클에 들어가고 저장되지만 회복은 바뀌지 않는다', () => {
+    for (const { name } of OPERATOR_FILES.map(name => ({ name }))) {
+      pick(0, name);
+      use(0, 'battle', 'combo');
+      const before = need(0);
+      use(0, 'heavy');
+      same(steps(), `${name} 배틀스킬 > ${name} 연계스킬 > ${name} 강력한 일격`);
+      same(need(0), before);
+      click('clearCycleBtn');
+    }
+    use(0, 'heavy');
+    team = Array.from({ length: 4 }, () => ({ name: '', reduce: 0, potential: 0 }));
+    cycle = [];
+    loadTeam();
+    renderTeam();
+    same(steps().endsWith('강력한 일격'), true);
   });
 
   // ===== 해시태그 =====
