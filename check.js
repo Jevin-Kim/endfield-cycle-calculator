@@ -673,6 +673,85 @@
     el('peek').close();
   });
 
+  // ===== 스킬 게이지와 연계 시간 =====
+  const level = (slot, v) => { const e = el('teamSlots').querySelector(`[data-potential="${slot}"]`); e.value = v; e.dispatchEvent(new Event('change')); };
+  const gaugeOf = i => el('cycleList').children[i].querySelector('.step-gauge').textContent;
+  test('스킬 게이지: 단계마다 소모량과 반환량을 보여주고 합계를 낸다', () => {
+    pick(0, '카치르');
+    pick(1, '탕탕');
+    pick(2, '사');
+    use(0, 'battle');
+    use(1, 'battle', 'combo');
+    use(2, 'battle');
+    same(gaugeOf(0), '스킬 게이지 70 (100 − 30)');
+    same(gaugeOf(1), '스킬 게이지 100');
+    stepButton(1, 'w2').click();
+    same(gaugeOf(1), '스킬 게이지 60 (100 − 40)');
+    level(1, 1);
+    same(gaugeOf(1), '스킬 게이지 50 (100 − 50)');
+    stepButton(3, 'w').click();
+    same(gaugeOf(3), '스킬 게이지 115');
+    same(text('gaugeTotal'), '235');
+    same(text('cycleSummary').includes('소모 315 − 반환 80'), true);
+  });
+  test('스킬 게이지: 툴팁 소모량이 원문과 같다', () => {
+    for (const name of documented()) {
+      if (['미미노', '미브'].includes(name)) continue; // 단계마다 소모량이 달라 실제로 쓴 50만 보여준다
+      const op = atPotential(getOpPresets()[name], 0);
+      same(`${name} ${skillGauge(op, { terms: [] }).cost}`, `${name} ${OPERATORS[name].배틀스킬.표기[0].match(/\d+/)[0]}`);
+    }
+  });
+  test('연계 시간: 쿨타임과 잠재능력의 감소량이 원문과 같다', () => {
+    for (const name of documented()) {
+      const op = OPERATORS[name];
+      const cool = op.연계스킬.수치.쿨타임;
+      if (cool) same(`${name} ${comboCooldown(op)}초`, `${name} ${[].concat(cool).at(-1)}`);
+      same(comboCooldown(op) > 0, true);
+      op.잠재능력.forEach((p, i) => {
+        const cut = p.설명.join().match(/연계 스킬[^/]*쿨타임이? -(\d+)초/);
+        const counted = name === '플루라이트' ? undefined : cut?.[1]; // 부착을 부여할 때마다 줄어드는 효과라 안내만 한다
+        same(`${name} 잠재${i + 1} ${op.계산['잠재' + (i + 1)]?.연계쿨타임감소}`, `${name} 잠재${i + 1} ${counted}`);
+      });
+    }
+  });
+  test('연계 시간: 쿨타임은 동시에 돌고, 순서와 잠재 단계를 따른다', () => {
+    pick(0, '로시');    // 14초
+    pick(1, '진천우');  // 15초, 잠재 5단계부터 12초
+    use(0, 'combo');
+    use(1, 'combo');
+    same(text('comboTotal'), '최소 0초');
+    use(0, 'combo');
+    use(1, 'combo');
+    same(text('comboTotal'), '최소 15초'); // 14초와 15초를 더하지 않는다
+    level(1, 5);
+    same(text('comboTotal'), '최소 14초');
+    use(1, 'combo');
+    same(el('cycleSummary').querySelector('[data-name="진천우"]').textContent, '진천우3번12초24초');
+    same(text('comboTotal'), '최소 26초'); // 진천우의 둘째 연계가 로시를 기다린 14초에 나가므로 14 + 12
+  });
+  test('연계 시간: 궁극기 뒤에 쿨타임이 줄거나 초기화되는 효과를 반영한다', () => {
+    pick(0, '울프가드'); // 19초
+    use(0, 'combo', 'ult', 'combo');
+    same(text('comboTotal'), '최소 19초');
+    level(0, 5);
+    same(text('comboTotal'), '최소 0초');
+    click('clearCycleBtn');
+    pick(0, '플루라이트'); // 38초
+    pick(1, '사');
+    use(0, 'combo');
+    use(1, 'ult');
+    use(0, 'combo');
+    same(text('comboTotal'), '최소 18초');
+    same(text('cycleSummary').includes('계산에 넣지 않음'), false);
+    level(0, 5);
+    same(text('cycleSummary').includes('계산에 넣지 않음'), true);
+  });
+  test('연계 시간: 쿨타임을 모르는 오퍼레이터는 모른다고 보여준다', () => {
+    pick(0, '기본');
+    use(0, 'combo');
+    same(el('cycleSummary').querySelector('[data-name="기본"]').textContent, '기본1번모름모름');
+  });
+
   // ===== 가이드 =====
   const guide = () => text('modeGuide').replace(/\s+/g, ' ');
   const says = t => same(guide().includes(t) ? t : `가이드에 없음: ${t}`, t);
@@ -683,6 +762,7 @@
     const listed = [...el('guide4').querySelectorAll('ol li > b:first-child')].map(e => e.textContent).join(' > ');
     same(steps(), listed);
     same(need(0), '44.72%');
+    same(text('gaugeTotal'), '500'); says('여기서는 500');
     same(el('teamResult').querySelector('[data-slot="0"]').textContent.includes('게이지 110 · 회복 72.5'), true);
     says('게이지는 110인데 이 사이클로는 72.5만'); says('답은 44.72%');
     const first = el('gearList').querySelector('.combo').textContent;

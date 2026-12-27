@@ -228,3 +228,17 @@ dialog::backdrop { background: rgb(0 0 0 / 0.65); }
   .guide-step.no-shot { grid-template-columns: 1fr; }
   .shots { grid-template-columns: 360px 360px; gap: 32px; }
 }
+
+/* 딜사이클 합계 */
+.step-what > span { display: block; }
+.step-what .hint { margin: 0; font-size: 0.78rem; }
+.totals { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px 0 12px; border-top: 2px solid var(--accent); }
+.totals span, .totals small { display: block; color: var(--muted); font-size: 0.82rem; }
+.totals b { font-size: 1.25rem; }
+.combo-table { width: 100%; border-collapse: collapse; margin-bottom: 8px; font-size: 0.9rem; }
+.combo-table th, .combo-table td { padding: 7px 6px; border-top: 1px solid var(--border); border-bottom: 0; text-align: right; vertical-align: top; white-space: nowrap; }
+.combo-table small { white-space: normal; }
+.combo-table th { color: var(--muted); font-weight: 400; font-size: 0.82rem; }
+.combo-table th:first-child, .combo-table td:first-child { text-align: left; padding-left: 0; }
+.combo-table small { display: block; color: var(--muted); font-size: 0.8rem; }
+#cycleSummary { margin-bottom: 14px; }
