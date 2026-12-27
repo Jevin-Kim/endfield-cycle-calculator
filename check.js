@@ -323,6 +323,44 @@
     potential(0, 2);
     same(need(1), '1823.08%'); // 100 / 5.2
   });
+  test('모드 0: 티프로스는 소모한 자연 부착마다 회복한다', () => {
+    withBase('티프로스');
+    use(0, 'battle');
+    for (let i = 0; i < 5; i++) stepButton(0, 'w+').click();
+    same(need(0), '200.75%'); // 200 / (6.5 + 60)
+    use(0, 'combo');
+    for (let i = 0; i < 5; i++) stepButton(1, 'x+').click();
+    same(need(0), '46.52%'); // 200 / (6.5 + 60 + 10 + 60)
+    potential(0, 4);
+    same(need(0), '24.54%'); // 170 / 136.5
+  });
+  test('모드 0: 푸치나는 첫 방어에 성공하면 반환과 회복을 모두 얻는다', () => {
+    withBase('푸치나');
+    use(0, 'battle');
+    same(need(1), '1823.08%'); // 100 / 5.2
+    stepButton(0, 'w').click();
+    same(need(0), '619.42%'); // 100 / (3.9 + 10)
+    same(need(1), '2464.10%'); // 100 / 3.9
+  });
+  test('모드 0: 카치르는 항상 30을 반환하고 잠재 5단계에서 10을 더 반환한다', () => {
+    withBase('카치르');
+    use(0, 'battle');
+    same(need(1), '2097.80%'); // 100 / 4.55
+    potential(0, 5);
+    stepButton(0, 'w').click();
+    same(need(1), '2464.10%'); // 100 / 3.9
+  });
+  test('모드 0: 포그라니치니크는 잠재 1단계부터 여럿을 맞히면 15를 반환한다', () => {
+    withBase('포그라니치니크', 1);
+    use(0, 'battle');
+    stepButton(0, 'w').click();
+    same(need(1), '1709.95%'); // 100 / 5.525
+  });
+  test('모드 0: 케르의 연계스킬은 5를 회복한다', () => {
+    withBase('케르');
+    use(0, 'combo');
+    same(need(0), '2900.00%'); // 150 / 5
+  });
   test('모드 0: 아크라이트의 연계스킬은 5를 회복한다', () => {
     withBase('아크라이트');
     use(0, 'combo');
@@ -491,7 +529,7 @@
   });
   const documented = () => [...el('opInfoSelect').options].map(o => o.value);
   test('오퍼레이터 정보: 스킬 4개, 재능, 잠재능력 5단계가 모두 나온다', () => {
-    same(documented().join(), '결(지혜),관리자,로시,리노,명하,미미노,사,스노우샤인,아델리아,아비웨나,아케쿠리,아크라이트,안탈,알레쉬,에스텔라,엠버,여풍,울프가드,자이히,진천우,질베르타,탕탕');
+    same(documented().join(), '결(지혜),관리자,로시,리노,명하,미미노,사,스노우샤인,아델리아,아비웨나,아케쿠리,아크라이트,안탈,알레쉬,에스텔라,엠버,여풍,울프가드,자이히,진천우,질베르타,카뮤,카치르,케르,티프로스,판,펠리카,포그라니치니크,푸치나,플루라이트,탕탕');
     for (const name of documented()) {
       choose('opInfoSelect', name);
       const shown = text('opInfo');
@@ -505,7 +543,7 @@
     for (const name of documented()) {
       const { 계산, 배틀스킬, 궁극기 } = OPERATORS[name];
       same(궁극기.표기[0].split(': ')[1], String(계산.궁극기게이지));
-      const always = { 미미노: 50, 스노우샤인: 30 }[name] ?? 0; // 쓸 때마다 항상 반환되는 양
+      const always = { 미미노: 50, 스노우샤인: 30, 카치르: 30, 푸치나: 20 }[name] ?? 0; // 쓸 때마다 항상 반환되는 양
       same(배틀스킬.표기[0], `스킬 게이지 소모: ${(계산.배틀소모 ?? DEFAULTS.배틀소모) + always}`);
       const combo = OPERATORS[name].연계스킬.수치['획득하는 궁극기 에너지'];
       if (combo) same(String(계산.연계회복 ?? DEFAULTS.연계회복), combo);

@@ -13,6 +13,9 @@ joins = sys.argv[2] if len(sys.argv) > 2 else None
 breaks = []
 
 
+BROKEN = -1  # 깨진 그림의 파일 이름에 쓰는 왼쪽 위치
+
+
 def lines_of(chars):
     """글자를 기준선으로 묶어 [(높이, 왼쪽, 글)]로 만든다."""
     rows = []
@@ -117,7 +120,9 @@ with pdfplumber.open(sys.argv[1]) as pdf:
                 levels.append(t)
         items = [(t.bbox[1], 0, t) for t in levels]
         outside = [c for c in page.chars if not any(inside([c], t.bbox) for t in levels)]
-        items += [(page.height - y, x, text) for y, x, text in lines_of(outside)]
+        red = [c for c in outside if tuple(c['non_stroking_color'] or ()) == (1, 0, 0)]  # 깨진 그림의 파일 이름
+        items += [(page.height - y, BROKEN, text) for y, _, text in lines_of(red)]
+        items += [(page.height - y, x, text) for y, x, text in lines_of([c for c in outside if c not in red])]
         for _, x, it in sorted(items, key=lambda i: i[0]):
             if not isinstance(it, str):  # 레벨별 수치표
                 if not section.startswith('3.2.') or skill is None:
@@ -139,18 +144,15 @@ with pdfplumber.open(sys.argv[1]) as pdf:
                 rows = level_rows(page, it, header, skill['값'][-1] if skill['값'] else None)
                 skill['값'] += [r for r in rows if r[0]]
                 continue
-            if x < 32 and re.match(r'\d+\.', it):
+            if 0 < x < 32 and re.match(r'\d+\.', it):
                 section, skill, head, talent, stage, done = it, None, None, None, None, False
                 continue
             if not re.match(r'3\.2\.\d|3\.3\.[12]|3\.4\.1', section) or it == '재능 배열':
                 continue
-            if x < 32 or re.fullmatch(r'\[\d+\]', it):  # 해설, 각주
+            if 0 < x < 32 or re.fullmatch(r'\[\d+\]', it):  # 해설, 각주
                 skipped.append(it)
-            elif it.startswith('파일:') or (46 < x < 49 and skipped and skipped[-1].startswith('그림:')):  # 깨진 그림의 파일 이름
+            elif x == BROKEN:
                 skipped.append('그림: ' + it)
-                if '이름/' in it and section.startswith('3.3.2'):  # 재능 이름이 그림 파일 이름에만 있다
-                    talent, stage = {'이름': it.split('이름/')[1], '종류': '오퍼레이터 재능', '단계': {}}, None
-                    talents.append(talent)
             elif section.startswith('3.2.'):
                 broken = re.fullmatch(r'=+ (.+?) =+', it)  # 문서 편집 실수로 "==== 일반 공격 ====" / "공격"처럼 나온 제목
                 if broken:
