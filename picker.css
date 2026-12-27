@@ -218,6 +218,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.65); }
 .guide-step { padding-top: 6px; }
 .guide-step h3 { margin-top: 32px; }
 .guide .tip { padding-left: 12px; border-left: 3px solid var(--accent); font-size: 0.92rem; color: #c9cdd2; }
+.guide .warn { padding-left: 12px; border-left: 3px solid #ff7b72; color: #ff7b72; }
 @media (min-width: 900px) {
   .guide { padding: 28px 32px 48px; }
   .guide h2 { font-size: 1.8rem; }
