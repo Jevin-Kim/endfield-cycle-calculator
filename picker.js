@@ -197,7 +197,7 @@ function teamSheet(at) {
       badge: n => { const i = team.findIndex(m => m.name === n); return i < 0 ? '' : String(i + 1); },
     }, () => again(at))),
     h('div', { className: 'sheet-foot' },
-      h('div', { className: 'hint' }, team[at].name ? `${team[at].name} 자리를 바꿉니다. 고른 사람을 다시 누르면 빠집니다.` : `${at + 1}번 자리를 고르세요.`, ' 길게 누르면 해시태그가 나옵니다.'),
+      h('div', { className: 'hint' }, team[at].name ? `${team[at].name} 자리를 바꿉니다. 고른 오퍼레이터를 다시 누르면 빠집니다.` : `${at + 1}번 자리를 고르세요.`, ' 길게 누르면 해시태그가 나옵니다.'),
       h('button', { className: 'btn main', on: closeSheet }, '완료')));
   openSheet();
 }

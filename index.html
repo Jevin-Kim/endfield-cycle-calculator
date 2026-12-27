@@ -1222,7 +1222,7 @@ function renderCycleSummary(ops) {
         sum('refund') > 0 && h('small', {}, `소모 ${short(sum('cost'))} − 반환 ${short(sum('refund'))}`)),
       h('div', {}, h('span', {}, '연계 쿨타임으로 본 시간'), h('b', { id: 'comboTotal' }, `최소 ${comboTime(cycle, ops, first)}초`))),
     ...(rows.length ? [h('table', { className: 'combo-table' }, h('thead', {}, h('tr', {}, ['연계스킬', '횟수', '쿨타임', '필요한 시간'].map(t => h('th', {}, t)))), h('tbody', {}, rows)),
-      make('div', 'hint', '스킬 레벨 12의 쿨타임 기준입니다. 첫 연계는 바로 쓰고, 쿨타임은 사람마다 동시에 돈다고 봅니다. 최소 시간은 위의 순서까지 지켰을 때의 값이며, 스킬 동작 시간은 넣지 않았습니다.')] : []));
+      make('div', 'hint', '스킬 레벨 12의 쿨타임 기준입니다. 첫 연계는 바로 쓰고, 쿨타임은 오퍼레이터마다 동시에 돈다고 봅니다. 최소 시간은 위의 순서까지 지켰을 때의 값이며, 스킬 동작 시간은 넣지 않았습니다.')] : []));
 }
 
 function renderCycle(ops, gauges) {
