@@ -1,6 +1,6 @@
 /* 자동 점검: 점검.html을 열면 실행된다. (index.html?check 와 같다)
  * 실제 화면의 버튼과 입력칸을 조작한 뒤 결과를 정답과 비교한다.
- * 저장된 프리셋, 기록 노트, 팀(localStorage)은 건드리지 않는다.
+ * 저장된 오퍼레이터, 사이클, 팀(localStorage)은 건드리지 않는다.
  *
  * 점검 추가 방법: 아래에 test('설명', () => { 조작; same(실제값, 정답); }); 을 넣는다.
  */
@@ -10,16 +10,9 @@
   const click = id => el(id).click();
   const input = (id, v) => { el(id).value = v; el(id).dispatchEvent(new Event('input')); };
   const choose = (id, v) => { el(id).value = v; el(id).dispatchEvent(new Event('change')); };
-  const pressPreset = name => document.querySelector(`[data-preset="${name}"]`).click();
-
-  const SLOT_IDS = ['top', 'glove', 'part1', 'part2'];
-  const ALL = ['weapon', ...SLOT_IDS];
-  const gearTypes = () => SLOT_IDS.map(id => el(id + 'Type').value).join(' ');
   const termNames = () => [...document.querySelectorAll('.term-label')].map(e => e.textContent).join(' ');
   const removeTerm = name => document.querySelector(`.term-del[data-name="${name}"]`).click();
-  const termButton = (mode, dir, name) => el(mode + 'Terms').querySelector(`[data-term-${dir}="${name}"]`);
-  const noteCell = i => el('noteBody').rows[0].cells[i].textContent;
-  // 모드 0: 칸 번호는 0부터, 기술은 battle / combo / ult
+  // 칸 번호는 0부터, 기술은 battle / combo / ult
   const pick = (slot, name) => {
     const e = el('teamSlots').querySelector(`select[data-slot="${slot}"]`);
     e.value = name;
@@ -33,13 +26,14 @@
 
   // 매 점검 전에 화면을 처음 상태로 되돌린다
   function reset() {
-    for (const id of ALL) { el(id + 'Type').value = 'none'; el(id + 'Level').value = '0'; }
-    for (const id of ['other1']) el(id).value = 0;
+    click('tab0');
+    click('mode1Btn');
     choose('opPresetSelect', '기본');
-    while (+text('y1Val') > 0) click('y1Down');
-    if (el('noteBody').querySelector('.note-del')) click('clearNotesBtn');
     for (let i = 0; i < 4; i++) pick(i, '');
-    localStorage.removeItem(OP_PRESET_KEY); // 점검 전용 저장 공간
+    for (const key of [OP_PRESET_KEY, MY_GEAR_KEY, SAVED_KEY]) localStorage.removeItem(key); // 점검 전용 저장 공간
+    loadMyGear();
+    loadSaved();
+    input('saveName', '');
     updateOpPresetList();
     recalc();
   }
@@ -52,14 +46,6 @@
   const test = (name, run) => tests.push({ name, run });
 
   // ===== 데이터시트 =====
-  test('데이터: 같은 부위와 단조에서 단일 효율이 세트보다 높다', () => {
-    const wrong = [];
-    for (const d of Object.values(EQUIP_DATA)) {
-      d.single.forEach((v, lv) => { if (!(v > d.set[lv])) wrong.push(`${d.name} ${lv}단조`); });
-    }
-    same(wrong.join(', '), '');
-  });
-
   test('데이터: 데이터 파일에 잘못된 내용이 없다', () => {
     same(OPERATOR_FILES.map(n => operatorProblems(n, OPERATORS[n]).join(', ')).join(''), '');
   });
@@ -102,8 +88,8 @@
     same(operatorProblems('가', op(Array(11).fill('10%'))).join(), '배틀스킬의 "배율" 수치는 값 하나 또는 레벨 1~12의 값 12개여야 합니다');
   });
 
-  // ===== 모드 0 =====
-  test('모드 0: 배틀 6회, 로시 연계 1회(2회 발동), 추가 회복 2회 → 39.24%', () => {
+  // ===== 팀 편성과 딜사이클 =====
+  test('계산기: 배틀 6회, 로시 연계 1회(2회 발동), 추가 회복 2회 → 39.24%', () => {
     pick(0, '로시');
     use(0, 'battle', 'battle', 'combo', 'battle', 'battle', 'battle', 'battle');
     stepButton(0, 'w').click();
@@ -111,7 +97,7 @@
     stepButton(2, 'x').click();
     same(need(0), '39.24%');
   });
-  test('모드 0: 궁극기 뒤의 회복은 세지 않는다 → 66.67%', () => {
+  test('계산기: 궁극기 뒤의 회복은 세지 않는다 → 66.67%', () => {
     pick(0, '로시');
     use(0, 'battle', 'battle', 'combo', 'battle', 'battle', 'ult', 'battle', 'battle');
     stepButton(0, 'w').click();
@@ -119,7 +105,7 @@
     stepButton(2, 'x').click();
     same(need(0), '66.67%');
   });
-  test('모드 0: 배틀은 팀 전체를, 연계와 추가 회복은 본인만 채운다', () => {
+  test('계산기: 배틀은 팀 전체를, 연계와 추가 회복은 본인만 채운다', () => {
     pick(0, '로시');
     pick(1, '기본');
     use(0, 'battle', 'combo');
@@ -129,7 +115,7 @@
     same(need(0), '122.22%'); // 110 / (19.5 + 20 + 10)
     same(need(1), '238.98%'); // 100 / (19.5 + 10)
   });
-  test('모드 0: 다른 오퍼레이터의 궁극기는 내 회복을 끊지 않는다', () => {
+  test('계산기: 다른 오퍼레이터의 궁극기는 내 회복을 끊지 않는다', () => {
     pick(0, '로시');
     pick(1, '기본');
     use(1, 'combo', 'ult');
@@ -137,13 +123,13 @@
     same(need(0), '450.00%'); // 110 / 20
     same(need(1), '900.00%'); // 100 / 10
   });
-  test('모드 0: 회복이 없으면 계산 불가, 충분하면 0%', () => {
+  test('계산기: 회복이 없으면 계산 불가, 충분하면 0%', () => {
     pick(0, '로시');
     same(need(0), '계산 불가');
     use(0, ...Array(12).fill('combo'));
     same(need(0), '0.00%');
   });
-  test('모드 0: 로시의 연계스킬은 발동할 때마다 10씩, 두 번까지 회복한다', () => {
+  test('계산기: 로시의 연계스킬은 발동할 때마다 10씩, 두 번까지 회복한다', () => {
     pick(0, '로시');
     use(0, 'combo');
     same(need(0), '1000.00%'); // 110 / 10
@@ -151,7 +137,7 @@
     same(need(0), '450.00%'); // 110 / 20
     same(stepButton(0, 'w'), null); // 울프팀의 진주는 배틀스킬에서만 발동한다
   });
-  test('모드 0: 돌파 감소 10%를 적용한다', () => {
+  test('계산기: 돌파 감소 10%를 적용한다', () => {
     pick(0, '기본');
     use(0, 'combo', 'combo', 'combo', 'combo', 'combo');
     const e = el('teamSlots').querySelector('input[data-slot="0"]');
@@ -159,7 +145,7 @@
     e.dispatchEvent(new Event('input'));
     same(need(0), '80.00%');
   });
-  test('모드 0: 스킬게이지 소모량에 비례해 회복한다', () => {
+  test('계산기: 스킬게이지 소모량에 비례해 회복한다', () => {
     const op = { h: 100, coefY: 10, terms: [] };
     const [r] = calcTeam([{ name: '가', reduce: 0 }], [{ name: '가', skill: 'battle', terms: [] }],
       { '가': { ...op, battleCost: 200 } });
@@ -171,7 +157,7 @@
     e.value = level;
     e.dispatchEvent(new Event('change'));
   };
-  test('모드 0: 반환된 스킬게이지만큼 팀 전원의 배틀 회복이 줄어든다', () => {
+  test('계산기: 반환된 스킬게이지만큼 팀 전원의 배틀 회복이 줄어든다', () => {
     pick(0, '탕탕');
     pick(1, '기본');
     use(0, 'battle', 'battle', 'combo');
@@ -184,7 +170,7 @@
     stepButton(0, 'w0').click();
     same(need(1), '669.23%');
   });
-  test('모드 0: 잠재 단계가 반환량과 게이지를 바꾼다', () => {
+  test('계산기: 잠재 단계가 반환량과 게이지를 바꾼다', () => {
     pick(0, '탕탕');
     pick(1, '기본');
     use(0, 'battle', 'battle', 'combo');
@@ -197,7 +183,7 @@
     potential(0, 4);
     same(need(0), '287.34%'); // 76.5 / 19.75
   });
-  test('모드 0: 로시는 잠재 1단계부터 추가 회복과 함께 스킬게이지 10을 반환한다', () => {
+  test('계산기: 로시는 잠재 1단계부터 추가 회복과 함께 스킬게이지 10을 반환한다', () => {
     pick(0, '로시');
     pick(1, '기본');
     use(0, 'battle');
@@ -216,7 +202,7 @@
     pick(1, '기본');
     if (level) potential(0, level);
   };
-  test('모드 0: 결은 구속된 적을 맞히면 스킬게이지를 반환한다', () => {
+  test('계산기: 결은 구속된 적을 맞히면 스킬게이지를 반환한다', () => {
     withBase('결(지혜)');
     use(0, 'battle');
     stepButton(0, 'w').click();
@@ -224,7 +210,7 @@
     potential(0, 1);
     same(need(1), '2464.10%'); // 100 / 3.9
   });
-  test('모드 0: 관리자의 반환은 잠재 1단계부터 고를 수 있다', () => {
+  test('계산기: 관리자의 반환은 잠재 1단계부터 고를 수 있다', () => {
     withBase('관리자');
     use(0, 'battle');
     same(stepButton(0, 'w'), null);
@@ -232,13 +218,13 @@
     stepButton(0, 'w').click();
     same(need(1), '2976.92%'); // 100 / 3.25
   });
-  test('모드 0: 사의 "붓을 들리라"는 스킬게이지를 15 더 쓴다', () => {
+  test('계산기: 사의 "붓을 들리라"는 스킬게이지를 15 더 쓴다', () => {
     withBase('사');
     use(0, 'battle');
     stepButton(0, 'w').click();
     same(need(1), '1237.79%'); // 100 / 7.475
   });
-  test('모드 0: 결(의지)는 배틀스킬에 반환이 없다', () => {
+  test('계산기: 결(의지)는 배틀스킬에 반환이 없다', () => {
     withBase('결(의지)', 1);
     use(0, 'battle');
     same(stepButton(0, 'w'), null);
@@ -246,7 +232,7 @@
     potential(0, 4);
     same(need(0), '1207.69%'); // 85 / 6.5
   });
-  test('모드 0: 결(지혜)와 결(의지)는 한 팀에 함께 넣을 수 없다', () => {
+  test('계산기: 결(지혜)와 결(의지)는 한 팀에 함께 넣을 수 없다', () => {
     const names = slot => [...el('teamSlots').querySelector(`select[data-slot="${slot}"]`).options].map(o => o.value);
     pick(0, '결(지혜)');
     same(names(0).includes('결(의지)'), true); // 같은 칸에서는 바꿀 수 있다
@@ -255,14 +241,14 @@
     loadTeam();
     same(team.map(m => m.name).join(), '결(지혜),,,');
   });
-  test('모드 0: 미미노의 배틀스킬은 한 번에 실제로 50을 쓴다', () => {
+  test('계산기: 미미노의 배틀스킬은 한 번에 실제로 50을 쓴다', () => {
     withBase('미미노');
     use(0, 'battle', 'battle');
     same(need(1), '1438.46%'); // 100 / 6.5
     potential(0, 4);
     same(need(0), '1700.00%'); // 117 / 6.5
   });
-  test('모드 0: 스노우샤인은 항상 30을 반환하고 반격하면 궁극기 게이지를 얻는다', () => {
+  test('계산기: 스노우샤인은 항상 30을 반환하고 반격하면 궁극기 게이지를 얻는다', () => {
     withBase('스노우샤인');
     use(0, 'battle');
     stepButton(0, 'w').click();
@@ -270,7 +256,7 @@
     potential(0, 5);
     same(need(0), '475.54%'); // 80 / (3.9 + 10)
   });
-  test('모드 0: 아비웨나는 연계 회복이 없고 썬더랜스가 맞은 만큼 회복한다', () => {
+  test('계산기: 아비웨나는 연계 회복이 없고 썬더랜스가 맞은 만큼 회복한다', () => {
     withBase('아비웨나');
     use(0, 'combo');
     same(need(0), '계산 불가');
@@ -279,7 +265,7 @@
     potential(0, 1);
     same(need(0), '455.56%'); // 100 / 18
   });
-  test('모드 0: 아비웨나의 회수 적중은 개수 제한 없이 올리고 내린다', () => {
+  test('계산기: 아비웨나의 회수 적중은 개수 제한 없이 올리고 내린다', () => {
     withBase('아비웨나');
     use(0, 'battle');
     same(stepButton(0, 'w-').disabled, true);
@@ -291,14 +277,14 @@
     same(need(0), '98.02%');
   });
   // 아래 세 가지는 나무위키 해설의 계산 예와 같은 답이 나와야 한다
-  test('모드 0: 안탈의 필요 궁충이 문서의 계산 예와 같다', () => {
+  test('계산기: 안탈의 필요 궁충이 문서의 계산 예와 같다', () => {
     withBase('안탈', 2);
     use(0, 'battle', 'battle', 'battle', 'battle', 'battle', 'battle', 'combo');
     same(need(0), '83.67%'); // 문서: 6 배틀 1 연계 183.7%
     use(0, 'combo');
     same(need(0), '52.54%'); // 문서: 6 배틀 2 연계 152.6%
   });
-  test('모드 0: 에스텔라의 필요 궁충이 문서의 계산 예와 같다', () => {
+  test('계산기: 에스텔라의 필요 궁충이 문서의 계산 예와 같다', () => {
     withBase('에스텔라');
     same(skillButton(0, 'event-x'), null); // 동결 회복은 잠재 5단계부터
     potential(0, 5);
@@ -312,7 +298,7 @@
     potential(0, 4); // 효과가 없는 단계로 내리면 단계도 사라진다
     same(steps().includes('동결 부여'), false);
   });
-  test('모드 0: 질베르타의 재능만큼 가드, 캐스터, 서포터의 필요 궁충이 줄어든다', () => {
+  test('계산기: 질베르타의 재능만큼 가드, 캐스터, 서포터의 필요 궁충이 줄어든다', () => {
     pick(0, '질베르타');
     pick(1, '여풍');
     pick(2, '아크라이트');
@@ -326,7 +312,7 @@
     pick(3, '진천우');
     same(need(3), '157.23%'); // 가드: 70 / 26 - 1 - 12%
   });
-  test('모드 0: 알레쉬는 직접 동결시키면 더 많이 회복한다', () => {
+  test('계산기: 알레쉬는 직접 동결시키면 더 많이 회복한다', () => {
     withBase('알레쉬', 4);
     use(0, 'battle', 'battle', 'battle', 'combo');
     stepButton(0, 'w').click();
@@ -334,7 +320,7 @@
     use(0, 'event-x');
     same(need(0), '86.81%'); // 4 더
   });
-  test('모드 0: 울프가드는 아츠 이상을 소모하면 스킬게이지를 반환한다', () => {
+  test('계산기: 울프가드는 아츠 이상을 소모하면 스킬게이지를 반환한다', () => {
     withBase('울프가드');
     use(0, 'battle');
     stepButton(0, 'w').click();
@@ -344,7 +330,7 @@
   });
   // 아래 다섯 가지도 나무위키 해설의 계산 예다
   const count = (i, name, n) => { for (let k = 0; k < n; k++) stepButton(i, name + '+').click(); };
-  test('모드 0: 라스트 라이트는 자신의 스킬로만 회복한다', () => {
+  test('계산기: 라스트 라이트는 자신의 스킬로만 회복한다', () => {
     withBase('라스트 라이트');
     use(1, 'battle');
     same(need(0), '계산 불가'); // 팀원의 배틀스킬로는 차지 않는다
@@ -355,7 +341,7 @@
     potential(0, 5);
     same(need(1), '327.35%'); // 100 / (6.5 + 4 × 4.225)
   });
-  test('모드 0: 플루라이트의 필요 궁충이 문서의 라스트 라이트 조합과 같다', () => {
+  test('계산기: 플루라이트의 필요 궁충이 문서의 라스트 라이트 조합과 같다', () => {
     pick(0, '플루라이트');
     pick(1, '라스트 라이트');
     pick(2, '자이히');
@@ -365,7 +351,7 @@
     use(0, 'combo');
     same(need(0), '118.45%'); // 문서: 219%
   });
-  test('모드 0: 레바테인의 필요 궁충이 문서의 계산 예와 같다', () => {
+  test('계산기: 레바테인의 필요 궁충이 문서의 계산 예와 같다', () => {
     withBase('레바테인');
     use(0, 'battle', 'combo');
     stepButton(0, 'w').click();
@@ -376,13 +362,13 @@
     stepButton(1, 'x2').click(); // 3명 이상 명중
     same(need(0), '95.82%'); // 300 / (100 + 35 + 18.2)
   });
-  test('모드 0: 미브의 필요 궁충이 문서의 계산 예와 같다', () => {
+  test('계산기: 미브의 필요 궁충이 문서의 계산 예와 같다', () => {
     withBase('미브');
     use(0, 'battle', 'battle', 'battle', 'battle', 'combo', 'combo');
     use(1, 'battle', 'battle', 'battle', 'battle', 'battle');
     same(need(0), '22.14%'); // 문서: 2연계 7배스 122.2%. 미브의 배틀스킬 한 단계는 50
   });
-  test('모드 0: 이본의 필요 궁충이 문서의 계산 예와 같다', () => {
+  test('계산기: 이본의 필요 궁충이 문서의 계산 예와 같다', () => {
     withBase('이본');
     use(0, 'battle', 'battle', 'combo', 'combo');
     use(1, 'battle', 'battle');
@@ -392,7 +378,7 @@
     potential(0, 1);
     same(need(0), '6.80%'); // 연계스킬마다 15 더. 220 / 206
   });
-  test('모드 0: 장방이의 필요 궁충이 문서의 계산 예와 같다', () => {
+  test('계산기: 장방이의 필요 궁충이 문서의 계산 예와 같다', () => {
     withBase('장방이');
     use(0, 'battle', 'battle', 'battle');
     for (const i of [0, 1, 2]) count(i, 'w', 9);
@@ -407,7 +393,7 @@
     stepButton(7, 'y1').click();
     same(need(0), '32.60%'); // 문서: 3-6-8 빌드 132.6%
   });
-  test('모드 0: 티프로스는 소모한 자연 부착마다 회복한다', () => {
+  test('계산기: 티프로스는 소모한 자연 부착마다 회복한다', () => {
     withBase('티프로스');
     use(0, 'battle');
     for (let i = 0; i < 5; i++) stepButton(0, 'w+').click();
@@ -418,7 +404,7 @@
     potential(0, 4);
     same(need(0), '24.54%'); // 170 / 136.5
   });
-  test('모드 0: 푸치나는 첫 방어에 성공하면 반환과 회복을 모두 얻는다', () => {
+  test('계산기: 푸치나는 첫 방어에 성공하면 반환과 회복을 모두 얻는다', () => {
     withBase('푸치나');
     use(0, 'battle');
     same(need(1), '1823.08%'); // 100 / 5.2
@@ -426,7 +412,7 @@
     same(need(0), '619.42%'); // 100 / (3.9 + 10)
     same(need(1), '2464.10%'); // 100 / 3.9
   });
-  test('모드 0: 카치르는 항상 30을 반환하고 잠재 5단계에서 10을 더 반환한다', () => {
+  test('계산기: 카치르는 항상 30을 반환하고 잠재 5단계에서 10을 더 반환한다', () => {
     withBase('카치르');
     use(0, 'battle');
     same(need(1), '2097.80%'); // 100 / 4.55
@@ -434,29 +420,29 @@
     stepButton(0, 'w').click();
     same(need(1), '2464.10%'); // 100 / 3.9
   });
-  test('모드 0: 포그라니치니크는 잠재 1단계부터 여럿을 맞히면 15를 반환한다', () => {
+  test('계산기: 포그라니치니크는 잠재 1단계부터 여럿을 맞히면 15를 반환한다', () => {
     withBase('포그라니치니크', 1);
     use(0, 'battle');
     stepButton(0, 'w').click();
     same(need(1), '1709.95%'); // 100 / 5.525
   });
-  test('모드 0: 케르의 연계스킬은 5를 회복한다', () => {
+  test('계산기: 케르의 연계스킬은 5를 회복한다', () => {
     withBase('케르');
     use(0, 'combo');
     same(need(0), '2900.00%'); // 150 / 5
   });
-  test('모드 0: 아크라이트의 연계스킬은 5를 회복한다', () => {
+  test('계산기: 아크라이트의 연계스킬은 5를 회복한다', () => {
     withBase('아크라이트');
     use(0, 'combo');
     same(need(0), '1700.00%'); // 90 / 5
   });
-  test('모드 0: 리노는 스킬게이지 25를 쓰고, 연계스킬로 20을 회복한다', () => {
+  test('계산기: 리노는 스킬게이지 25를 쓰고, 연계스킬로 20을 회복한다', () => {
     withBase('리노');
     use(0, 'battle', 'combo');
     same(need(1), '6053.85%'); // 100 / 1.625
     same(need(0), '639.88%'); // 160 / 21.625
   });
-  test('모드 0: 리노의 재능은 전기와 자연 속성 팀원의 배틀스킬에만 적용된다', () => {
+  test('계산기: 리노의 재능은 전기와 자연 속성 팀원의 배틀스킬에만 적용된다', () => {
     withBase('명하');
     pick(2, '로시');
     use(0, 'battle');
@@ -469,7 +455,7 @@
     pick(3, ''); // 리노를 빼면 효과도 사라진다
     same(need(1), '669.23%');
   });
-  test('모드 0: 확인이 필요한 값이 있으면 알려준다', () => {
+  test('계산기: 확인이 필요한 값이 있으면 알려준다', () => {
     pick(0, '탕탕');
     same(text('skillButtons').includes('확인 필요:'), false);
     const preset = BUILTIN_PRESETS['탕탕'];
@@ -493,7 +479,7 @@
     same(admin.split('오리지늄 결정').length - 1 >= 9, true);
     same(OPERATORS['리노'].궁극기.수치['클라이맥스 불균형치'], '20');
   });
-  test('모드 0: 잠재 단계와 소모한 와류 수를 다시 불러온다', () => {
+  test('계산기: 잠재 단계와 소모한 와류 수를 다시 불러온다', () => {
     pick(0, '탕탕');
     potential(0, 4);
     use(0, 'battle');
@@ -504,20 +490,20 @@
     same(el('teamSlots').querySelector('[data-potential="0"]').value, '4');
     same(stepButton(0, 'w2').getAttribute('aria-pressed'), 'true');
   });
-  test('모드 0: 저장값의 와류 수가 최대를 넘으면 최대로 줄인다', () => {
+  test('계산기: 저장값의 와류 수가 최대를 넘으면 최대로 줄인다', () => {
     localStorage.setItem(TEAM_KEY, JSON.stringify({ team: [{ name: '탕탕', reduce: 0, potential: 99 }],
       cycle: [{ name: '탕탕', skill: 'battle', terms: ['w', 'w', 'w', 'w'] }] }));
     loadTeam();
     same(cycle[0].terms.length, 2);
     same(team[0].potential, 5);
   });
-  test('모드 0: 궁극기는 오퍼레이터마다 한 번만 넣을 수 있다', () => {
+  test('계산기: 궁극기는 오퍼레이터마다 한 번만 넣을 수 있다', () => {
     pick(0, '로시');
     use(0, 'ult', 'ult');
     same(steps(), '로시 궁극기');
     same(skillButton(0, 'ult').disabled, true);
   });
-  test('모드 0: 기술 순서를 바꾸고 삭제한다', () => {
+  test('계산기: 기술 순서를 바꾸고 삭제한다', () => {
     pick(0, '로시');
     use(0, 'battle', 'combo', 'ult');
     stepButton(2, 'up').click();
@@ -527,7 +513,7 @@
     stepButton(1, 'remove').click();
     same(steps(), '로시 궁극기 > 로시 연계스킬');
   });
-  test('모드 0: 팀에서 빼면 그 오퍼레이터의 기술만 사라진다', () => {
+  test('계산기: 팀에서 빼면 그 오퍼레이터의 기술만 사라진다', () => {
     pick(0, '로시');
     pick(1, '기본');
     use(0, 'battle');
@@ -535,11 +521,11 @@
     pick(0, '');
     same(steps(), '기본 연계스킬');
   });
-  test('모드 0: 같은 오퍼레이터를 두 칸에 넣을 수 없다', () => {
+  test('계산기: 같은 오퍼레이터를 두 칸에 넣을 수 없다', () => {
     pick(0, '로시');
     same([...el('teamSlots').querySelector('select[data-slot="1"]').options].some(o => o.value === '로시'), false);
   });
-  test('모드 0: 팀과 사이클을 다시 불러온다', () => {
+  test('계산기: 팀과 사이클을 다시 불러온다', () => {
     pick(0, '로시');
     use(0, 'battle', 'ult');
     stepButton(0, 'w').click();
@@ -548,7 +534,7 @@
     same(JSON.stringify([team, cycle]), saved);
     same(cycle[0].terms.join(), 'w');
   });
-  test('모드 0: 저장된 내용이 깨졌거나 없는 오퍼레이터면 버린다', () => {
+  test('계산기: 저장된 내용이 깨졌거나 없는 오퍼레이터면 버린다', () => {
     for (const broken of ['{깨짐', 'null', '{"team":[null],"cycle":[null]}',
       '{"team":[{"name":"없는사람","reduce":0}],"cycle":[{"name":"없는사람","skill":"battle","terms":[]}]}']) {
       localStorage.setItem(TEAM_KEY, broken);
@@ -595,23 +581,16 @@
     same(text('opMessage'), '"로시"은(는) 기본 제공 오퍼레이터라 바꿀 수 없습니다. 다른 이름으로 저장하세요.');
     same(getOpPresets()['로시'].h, 110);
   });
-  test('커스텀: 입력 칸이 모드 0과 모드 5에서 모두 보인다', () => {
-    click('tab5');
-    same(el('mode5').contains(el('commonCard')), true);
-    click('tab0');
-    same(el('mode0').contains(el('commonCard')), true);
-  });
-
   test('커스텀: 같은 이름의 기본 제공 오퍼레이터가 생기면 기본 제공 값을 쓴다', () => {
     localStorage.setItem(OP_PRESET_KEY, JSON.stringify({ '탕탕': { h: 1, hReduce: 0, coefB: 6.5, coefY: 10, terms: [] } }));
     same(getOpPresets()['탕탕'].h, 90);
   });
   test('커스텀: 스킬게이지 반환이 있으면 여기서는 계산하지 않는다고 알려준다', () => {
     choose('opPresetSelect', '탕탕');
-    same(text('opMessage'), '탕탕의 스킬게이지 소모량과 반환은 모드 0에서만 계산합니다.');
+    same(text('opMessage'), '탕탕의 스킬게이지 소모량과 반환은 커스텀 오퍼레이터로 옮겨지지 않습니다.');
     same(document.querySelectorAll('#customTerms .term-row').length, 0);
     choose('opPresetSelect', '로시'); // 잠재 1단계부터 반환한다
-    same(text('opMessage'), '로시의 스킬게이지 소모량과 반환은 모드 0에서만 계산합니다.');
+    same(text('opMessage'), '로시의 스킬게이지 소모량과 반환은 커스텀 오퍼레이터로 옮겨지지 않습니다.');
     same(document.querySelectorAll('#customTerms .term-row').length, 2);
     choose('opPresetSelect', '기본');
     same(text('opMessage'), '');
@@ -686,10 +665,14 @@
     same(first({ ...ok, 옵션: undefined }), '가: 옵션은 [ ] 안에 따옴표로 감싼 글자로 적어야 합니다');
     same(first({ ...ok, 궁충효율: 3 }), '가: 궁충효율은(는) 없는 항목입니다');
   });
-  test('장비 데이터: Lv.70 장비의 궁충이 기존 수치표와 같다', () => {
-    const key = { 방어구: 'top', 장갑: 'glove', 부품: 'part' };
+  test('장비 데이터: Lv.70 장비의 궁충이 확인한 수치표와 같다', () => {
+    const table = { // [세트 장비, 단일 장비]의 0~3단조
+      방어구: ['12.3,13.6,14.8,16', '12.9,14.1,15.4,16.7'],
+      장갑: ['20.5,22.6,24.6,26.7', '21.4,23.6,25.7,27.9'],
+      부품: ['24.6,27.1,29.6,32', '25.7,28.3,30.9,33.4'],
+    };
     same(Object.entries(GEAR).filter(([, g]) => g.레벨 === 70 && g.궁충 &&
-      String(g.궁충) !== String(EQUIP_DATA[key[g.부위]][g.세트 ? 'set' : 'single'])).map(([n]) => n).join(), '');
+      String(g.궁충) !== table[g.부위][g.세트 ? 0 : 1]).map(([n]) => n).join(), '');
   });
   test('장비 추천: 효율 장비가 적고 초과분이 적은 조합이 먼저 나온다', () => {
     const [c] = recommend({ req: 26, set: '가' }).list;
@@ -722,13 +705,12 @@
     same(max, 67); // 13 + 27 + 27
     same(describe(list[0]), '자유, 자유, 단일 부품 A/단일 부품 B 3, 자유');
   });
-  test('장비 추천 화면: 모드 0의 필요 궁충을 가져온다', () => {
+  test('장비 추천 화면: 딜사이클의 필요 궁충을 가져온다', () => {
     pick(0, '로시');
     use(0, 'battle', 'battle', 'combo', 'battle', 'battle', 'battle', 'battle');
     stepButton(0, 'w').click();
     stepButton(1, 'w').click();
     stepButton(2, 'x').click();
-    click('tabGear');
     el('gearTargets').querySelector('[data-target="로시"]').click();
     same(text('gearReq'), '39.24%');
   });
@@ -738,21 +720,32 @@
     potential(0, 1);
     use(0, 'battle');
     stepButton(0, 'w2').click();
-    click('tabGear');
     el('gearTargets').querySelector('[data-target="기본"]').click();
     same(text('gearReq'), '2976.92%'); // 100 / 3.25
   });
   test('장비 추천 화면: 처음 열면 팀의 첫 오퍼레이터가 선택된다', () => {
     gearTarget = null;
     pick(1, '로시');
-    click('tabGear');
     same(el('gearTargets').querySelector('[aria-pressed="true"]').textContent, '로시');
+  });
+  test('장비 추천 화면: 팀이 없다가 생기면 그 오퍼레이터로 바뀐다', () => {
+    gearTarget = null;
+    renderTeam();
+    pick(0, '로시');
+    same(el('gearTargets').querySelector('[aria-pressed="true"]').textContent, '로시');
+  });
+  test('장비 추천 화면: 사이클을 고치면 바로 다시 계산한다', () => {
+    gearTarget = null;
+    pick(0, '로시');
+    use(0, 'combo');
+    same(text('gearReq'), '1000.00%');
+    use(0, 'combo');
+    same(text('gearReq'), '450.00%');
   });
   test('장비 추천 화면: 오퍼레이터마다 세트를 따로 기억한다', () => {
     pick(0, '로시');
     pick(1, '기본');
     use(0, 'combo');
-    click('tabGear');
     const target = name => el('gearTargets').querySelector(`[data-target="${name}"]`).click();
     target('로시');
     choose('gearSet', '청파');
@@ -762,7 +755,6 @@
     same(el('gearSet').value, '청파');
   });
   test('장비 추천 화면: 궁충을 직접 입력하고 무기를 더한다', () => {
-    click('tabGear');
     el('gearTargets').querySelector('[data-target=""]').click();
     input('gearReqInput', 56);
     choose('gearSet', '통합 실전 훈련');
@@ -778,96 +770,219 @@
     same([...document.querySelectorAll('#gearCards .slot-name')].map(e => e.textContent).join(), '청파 보호 장갑');
   });
 
-  // ===== 모드 5 (임시) =====
-  test('모드 5: H=100, 장비 없음 → 15.3846회', () => {
-    same(text('bResult'), '15.3846회');
-  });
-  test('모드 5: 기타 효율 7%, 연계 3회 → 9.7628회', () => {
-    input('other1', 7);
-    for (let i = 0; i < 3; i++) click('y1Up');
-    same(text('bResult'), '9.7628회');
-  });
-  test('모드 5: 로시, 연계 1회(2회 발동), w 2회 → 10.7692회', () => {
-    choose('opPresetSelect', '로시');
-    while (+el('mode5Terms').querySelector('.val').textContent > 0) termButton('mode5', 'down', 'w').click();
-    click('y1Up');
-    termButton('mode5', 'up', 'x').click();
-    termButton('mode5', 'up', 'w').click();
-    termButton('mode5', 'up', 'w').click();
-    same(text('bResult'), '10.7692회');
-  });
+  // ===== 모드 2: 장비 먼저 =====
+  const mine = (slot, action) => el('myGear').querySelector(`[data-slot="${slot}"][data-field="${action}"]`);
+  const setMine = (slot, field, v, event = 'change') => { const e = mine(slot, field); e.value = v; e.dispatchEvent(new Event(event)); };
+  const total = (slot, v) => setMine(slot, 'total', v, 'input');
+  const gauge = slot => el('skillButtons').querySelector(`[data-gauge="${slot}"]`).textContent;
+  const verdict = slot => el('gaugeResult').querySelector(`[data-slot="${slot}"]`).textContent;
+  const shown = id => el(id).offsetParent !== null;
 
-  // 0단조 기준 [버튼, 상의 장갑 부품1 부품2, 총 효율]
-  for (const [preset, types, total] of [
-    ['none',        'none none none none',         '0.00%'],
-    ['3set-top',    'none set set set',            '69.70%'],
-    ['3set-glove',  'set none set set',            '61.50%'],
-    ['3set-part1',  'set set none set',            '57.40%'],
-    ['full-set',    'set set set set',             '82.00%'],
-    ['full-single', 'single single single single', '85.70%'],
-  ]) {
-    test(`장비 버튼 ${preset}: 장비와 총 효율(${total})이 맞다`, () => {
-      pressPreset(preset);
-      same(gearTypes(), types);
-      same(text('gPctView'), total);
-    });
-  }
-  test('장비 버튼: 선택해 둔 무기는 바꾸지 않는다', () => {
-    choose('weaponType', '대');
-    choose('weaponLevel', '8');
-    pressPreset('full-set');
-    same(el('weaponType').value + el('weaponLevel').value, '대8');
-    same(text('gPctView'), '128.00%');
+  test('화면: 토글로 고른 모드의 카드만 보인다', () => {
+    same([shown('teamSlots'), shown('teamResult'), shown('gearSummary'), shown('myGear'), shown('gaugeResult')].join(), 'true,true,true,false,false');
+    click('mode2Btn');
+    same([shown('teamSlots'), shown('teamResult'), shown('gearSummary'), shown('myGear'), shown('gaugeResult')].join(), 'true,false,false,true,true');
+    same(el('mode2Btn').getAttribute('aria-pressed'), 'true');
   });
-  test('단조 버튼: 장비 단조만 바꾸고 무기 레벨은 바꾸지 않는다', () => {
-    choose('weaponType', '대');
-    choose('weaponLevel', '8');
-    pressPreset('lv3');
-    same(SLOT_IDS.map(id => el(id + 'Level').value).join(' '), '3 3 3 3');
-    same(el('weaponLevel').value, '8');
+  test('화면: 모드를 바꿔도 팀과 사이클이 그대로이고, 고른 모드를 기억한다', () => {
+    pick(0, '로시');
+    use(0, 'battle', 'combo');
+    click('mode2Btn');
+    same(steps(), '로시 배틀스킬 > 로시 연계스킬');
+    use(0, 'ult');
+    loadTeam();
+    same(mode, 2);
+    click('mode1Btn');
+    same(steps(), '로시 배틀스킬 > 로시 연계스킬 > 로시 궁극기');
   });
-
-  // ===== 기록 노트 =====
-  test('기록 노트: 총 효율과 배틀스킬 횟수가 화면 결과와 같다', () => {
-    choose('weaponType', '대');
-    choose('weaponLevel', '8');
-    input('other1', 7);
-    click('y1Up');
-    same(text('bResult'), '8.5168회');
-    click('saveNoteBtn');
-    same(noteCell(5), '53.00%');
-    same(noteCell(6), '8.5168회');
+  test('모드 2: 게임 화면의 합계를 넣으면 게이지가 그만큼 더 찬다', () => {
+    pick(0, '기본');
+    click('mode2Btn');
+    use(0, 'combo', 'combo');
+    same(gauge(0), '20 / 100');
+    total(0, 150);
+    same(gauge(0), '30 / 100');
+    same(verdict(0).includes('70 부족'), true);
+    same(verdict(0).includes('궁충 350.00%가 더 필요'), true); // 100 / 20 - 1 = 400%에서 50%를 뺀 값
+    same(verdict(0).includes('배틀스킬 8번'), true); // 70 / (6.5 x 1.5) = 7.18
+    total(0, 500);
+    same(gauge(0), '100 / 100');
+    same(verdict(0).includes('궁극기 가능'), true);
   });
-  test('기록 노트: 배틀 계수가 0이면 기록하지 않는다', () => {
-    input('coefB', 0);
-    click('saveNoteBtn');
-    same(el('noteBody').querySelectorAll('.note-del').length, 0);
-  });
-
-  test('기록 노트: 저장한 기록을 다시 불러온다', () => {
-    input('other1', 7);
-    click('saveNoteBtn');
-    notes = [];
-    notes = loadNotes();
-    renderNotes();
-    same(noteCell(5), '7.00%');
-  });
-  test('기록 노트: 삭제한 기록은 다시 불러와도 없다', () => {
-    click('saveNoteBtn');
-    el('noteBody').querySelector('.note-del').click();
-    same(loadNotes().length, 0);
-  });
-  test('기록 노트: 저장된 내용이 깨져 있으면 빈 목록으로 시작한다', () => {
-    for (const broken of ['{깨짐', '{}', '[null]', '[{"name":"가"}]']) {
-      localStorage.setItem(NOTE_KEY, broken);
-      same(loadNotes().length, 0);
+  test('모드 2: 모드 1의 필요 궁충을 채우면 정확히 가득 찬다', () => {
+    for (const name of Object.keys(BUILTIN_PRESETS)) {
+      click('mode1Btn');
+      pick(0, name);
+      use(0, 'battle', 'combo', 'combo');
+      const req = calcTeam(team.filter(m => m.name), cycle, getOpPresets())[0].reqPct;
+      if (req === null) continue;
+      click('mode2Btn');
+      total(0, 100 + req);
+      same(name + verdict(0).includes('궁극기 가능'), name + true);
+      total(0, 99 + req);
+      same(name + verdict(0).includes('궁극기 가능'), name + false);
     }
-    localStorage.removeItem(NOTE_KEY);
   });
-  test('기록 노트: 이름에 < 기호가 있어도 그대로 보인다', () => {
-    input('opName', '<b>로시</b>');
-    click('saveNoteBtn');
-    same(noteCell(1), '<b>로시</b>');
+  test('모드 2: 합계가 100보다 작으면 알려주고 0%로 계산한다', () => {
+    pick(0, '기본');
+    click('mode2Btn');
+    use(0, 'combo');
+    total(0, 35);
+    same(gauge(0), '10 / 100');
+    same(text('myGear').includes('100 이상'), true);
+  });
+  test('모드 2: 몇 번째 기술부터 궁극기를 쓸 수 있는지 알려준다', () => {
+    pick(0, '기본');
+    click('mode2Btn');
+    total(0, 500);
+    use(0, 'combo', 'combo', 'combo');
+    same(verdict(0).includes('2번 기술 뒤부터'), true);
+  });
+  test('모드 2: 게이지가 모자란 궁극기는 막지 않고 부족한 양을 보여준다', () => {
+    pick(0, '기본');
+    click('mode2Btn');
+    use(0, 'combo', 'ult', 'combo');
+    same(el('cycleList').children[1].textContent.includes('90 부족'), true);
+    total(0, 1000);
+    same(el('cycleList').children[1].textContent.includes('가능'), true);
+    same(el('cycleList').children[1].textContent.includes('부족'), false);
+  });
+  test('모드 2: 질베르타의 팀 궁충을 더한다', () => {
+    pick(0, '관리자');
+    pick(1, '질베르타');
+    click('mode2Btn');
+    use(0, 'combo');
+    const [r] = calcTeam(team.filter(m => m.name), cycle, getOpPresets());
+    same(r.boosts.length, 1);
+    same(gauge(0), +(10 * (1 + r.boosts[0].pct / 100)).toFixed(2) + ' / 80');
+  });
+  test('모드 2: 입력 방식은 한 번에 하나만 보이고 적은 값은 남아 있다', () => {
+    pick(0, '기본');
+    click('mode2Btn');
+    total(0, 130);
+    same(mine(0, 'top'), null);
+    mine(0, 'by-slots').click();
+    same(mine(0, 'total'), null);
+    same(mine(0, 'top') !== null, true);
+    mine(0, 'by-total').click();
+    same(mine(0, 'total').value, '130');
+  });
+  test('모드 2: 장비 이름을 고르는 칸이 이름을 읽을 만큼 넓다', () => {
+    pick(0, '로시');
+    pick(1, '기본');
+    click('mode2Btn');
+    mine(0, 'by-slots').click();
+    same(mine(0, 'glove').offsetWidth >= 150, true);
+  });
+  test('모드 2: 장비를 직접 고르면 궁충을 더한다', () => {
+    pick(0, '기본');
+    click('mode2Btn');
+    use(0, 'combo', 'combo');
+    mine(0, 'by-slots').click();
+    setMine(0, 'glove', '청파 보호 장갑');
+    setMine(0, 'gloveLevel', '3');
+    setMine(0, 'weapon', '대');
+    setMine(0, 'weaponLevel', '8');
+    setMine(0, 'other', 7, 'input');
+    const pct = GEAR['청파 보호 장갑'].궁충[3] + 46 + 7;
+    same(gauge(0), +(20 * (1 + pct / 100)).toFixed(2) + ' / 100');
+    same(text('myGear').includes(`${(100 + pct).toFixed(1)}%`), true);
+  });
+  test('모드 2: 통합 실전 훈련을 3개 고르면 세트효과 10%를 더한다', () => {
+    pick(0, '기본');
+    click('mode2Btn');
+    mine(0, 'by-slots').click();
+    setMine(0, 'top', '통합 실전 훈련 흉갑');
+    setMine(0, 'glove', '통합 실전 훈련 장갑');
+    same(gearPct(myGearOf('기본')), 0);
+    setMine(0, 'part1', '통합 실전 훈련 정글도');
+    same(gearPct(myGearOf('기본')), 10);
+  });
+  test('모드 2: 장비를 오퍼레이터마다 기억하고 깨진 저장값은 버린다', () => {
+    pick(0, '로시');
+    click('mode2Btn');
+    total(0, 140);
+    pick(0, '기본');
+    same(mine(0, 'total').value, '100');
+    pick(0, '로시');
+    loadMyGear();
+    renderTeam();
+    same(mine(0, 'total').value, '140');
+    for (const broken of ['{깨짐', 'null', '[]', '{"로시":null}', '{"로시":{"by":"가","total":"나","top":{"name":"없는 장비","level":9}}}']) {
+      localStorage.setItem(MY_GEAR_KEY, broken);
+      loadMyGear();
+      same(gearPct(myGearOf('로시')), 0);
+    }
+  });
+
+  // ===== 사이클 저장 =====
+  const savedButton = (name, action) => [...document.querySelectorAll('#savedList [data-saved]')]
+    .find(b => b.dataset.saved === name && b.dataset.action === action);
+  const saveAs = name => { input('saveName', name); click('saveCycleBtn'); };
+  test('저장: 팀, 잠재 단계, 장비, 사이클, 모드를 통째로 되살린다', () => {
+    pick(0, '탕탕');
+    potential(0, 4);
+    click('mode2Btn');
+    total(0, 150);
+    use(0, 'battle', 'combo');
+    stepButton(0, 'w2').click();
+    const before = JSON.stringify([team, cycle, mode, gauge(0)]);
+    saveAs('첫 팀');
+    total(0, 120);
+    pick(0, '로시');
+    click('mode1Btn');
+    loadSaved();
+    renderSaved();
+    savedButton('첫 팀', 'load').click();
+    same(JSON.stringify([team, cycle, mode, gauge(0)]), before);
+  });
+  test('저장: 불러오기 전 상태로 되돌릴 수 있다', () => {
+    pick(0, '로시');
+    use(0, 'battle');
+    saveAs('가');
+    pick(0, '기본');
+    use(0, 'combo');
+    savedButton('가', 'load').click();
+    same(steps(), '로시 배틀스킬');
+    el('savedList').querySelector('[data-action="undo"]').click();
+    same(steps(), '기본 연계스킬');
+  });
+  test('저장: 같은 이름은 한 번 더 눌러야 덮어쓴다', () => {
+    pick(0, '로시');
+    use(0, 'battle');
+    saveAs('가');
+    use(0, 'combo');
+    saveAs('가');
+    same(saved.length, 1);
+    same(saved[0].cycle.length, 1);
+    click('saveCycleBtn');
+    same(saved.length, 1);
+    same(saved[0].cycle.length, 2);
+  });
+  test('저장: 삭제는 한 번 더 눌러야 한다', () => {
+    pick(0, '로시');
+    saveAs('<b>가</b>');
+    same(text('savedList').includes('<b>가</b>'), true); // 이름을 HTML로 해석하지 않는다
+    savedButton('<b>가</b>', 'delete').click();
+    same(saved.length, 1);
+    savedButton('<b>가</b>', 'delete').click();
+    loadSaved();
+    same(saved.length, 0);
+  });
+  test('저장: 이름이나 팀이 없으면 저장하지 않는다', () => {
+    saveAs('가');
+    same(text('saveMessage'), '먼저 팀을 편성하세요.');
+    pick(0, '로시');
+    saveAs(' ');
+    same(text('saveMessage'), '저장할 이름을 적으세요.');
+    same(saved.length, 0);
+  });
+  test('저장: 깨진 저장값은 버리고 나머지는 남긴다', () => {
+    for (const [broken, n] of [['{깨짐', 0], ['null', 0], ['{}', 0], ['[null,{"name":3},{"name":"가"},{"name":"나","team":[],"cycle":[]}]', 1]]) {
+      localStorage.setItem(SAVED_KEY, broken);
+      loadSaved();
+      same(saved.length, n);
+    }
   });
 
   // ===== 추가 항 =====
@@ -879,14 +994,6 @@
     for (let i = 0; i < 5; i++) click('addTermBtn');
     same(termNames().split(' ').sort().join(' '), 'w x y z');
   });
-  test('추가 항: 지웠다가 다시 추가하면 횟수가 0부터 시작한다', () => {
-    click('addTermBtn');
-    termButton('mode5', 'up', 'w').click();
-    removeTerm('w');
-    click('addTermBtn');
-    same(el('mode5Terms').querySelector('.val').textContent, '0');
-  });
-
   // ===== 실행과 결과 표시 =====
   let pageError = '';
   window.addEventListener('error', e => { pageError = pageError || e.message; });

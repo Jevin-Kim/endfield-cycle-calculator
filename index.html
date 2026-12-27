@@ -57,12 +57,6 @@
     background: var(--card); color: var(--muted); font-size: 0.95rem; cursor: pointer;
   }
   .tabs button.active { background: var(--accent); color: #1A1D20; border-color: var(--accent); font-weight: 600; }
-  .stepper { display: flex; align-items: center; gap: 10px; }
-  .stepper button {
-    width: 40px; height: 40px; font-size: 1.3rem; border-radius: 8px;
-    border: 1px solid var(--border); background: var(--card2); color: var(--text); cursor: pointer;
-  }
-  .stepper .val { min-width: 36px; text-align: center; font-size: 1.2rem; font-weight: 600; }
   .result {
     background: var(--card2); border-radius: 10px; padding: 14px; margin-top: 12px;
     text-align: center;
@@ -89,9 +83,6 @@
   .preset:hover { border-color: var(--accent); }
   .hint { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
   .hidden { display: none; }
-  .note-del { color: #ff7b72; cursor: pointer; font-weight: 600; }
-  .note-del:hover { text-decoration: underline; }
-  #noteBody tr:nth-child(even) { background: rgba(255,255,255,0.02); }
   .term-row { display: flex; gap: 8px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
   .term-row input[type=number] { width: 70px; }
   .term-row .term-label { min-width: 30px; text-align: center; color: var(--muted); }
@@ -109,7 +100,7 @@
   .formula-legend .var { color: var(--accent); font-weight: 700; font-family: monospace; }
   /* 모드 1과 장비 목록 */
   .tabs { flex-wrap: wrap; }
-  .tabs button { flex: 1 1 40%; line-height: 1.35; }
+  .tabs button { flex: 1 1 0; line-height: 1.35; }
   .combo { margin-top: 10px; }
   .combo-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
   .combo-head .big { font-size: 1.15rem; font-weight: 700; color: var(--accent); }
@@ -119,11 +110,9 @@
   .combo-eff, .combo-eff summary { color: var(--accent); }
   .gear-line { padding: 4px 0; color: var(--text); }
   .gear-option { font-size: 0.85rem; }
-  /* 오퍼레이터 입력 칸: 모드 0에서는 팀 편성 안에, 모드 5에서는 카드로 보인다 */
+  /* 커스텀 오퍼레이터 */
   #customBox { margin-top: 12px; }
   #customBox summary { cursor: pointer; color: var(--accent); font-size: 0.9rem; padding: 6px 0; }
-  #customSlot .card { border: 0; padding: 8px 0 0; margin: 0; }
-  #customSlot .mode5-only { display: none; }
   input[type=text] {
     background: var(--card2); color: var(--text);
     border: 1px solid var(--border); border-radius: 8px;
@@ -136,7 +125,22 @@
   .stat { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--border); font-size: 0.88rem; }
   .stat span { color: var(--muted); }
   .stat b { text-align: right; }
-  /* 모드 0 */
+  /* 계산기: 고른 모드의 카드만 보인다 */
+  #calc[data-mode="1"] .only-mode2, #calc[data-mode="2"] .only-mode1 { display: none; }
+  .two-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .two-btns .btn { line-height: 1.35; }
+  .gauge-head { display: flex; justify-content: space-between; gap: 8px; }
+  .gauge { height: 6px; margin: 4px 0 6px; border-radius: 3px; background: var(--card2); overflow: hidden; }
+  .gauge div { height: 100%; background: var(--muted); }
+  .gauge.full div { background: var(--accent); }
+  #myGear { grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr)); }
+  .gear-pick { display: grid; grid-template-columns: 1fr 92px; gap: 6px; margin-top: 6px; }
+  .gear-pick label { grid-column: 1 / -1; margin-bottom: -4px; }
+  #saveBox summary { cursor: pointer; color: var(--accent); font-size: 0.9rem; padding: 10px 0 0; }
+  .saved-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 0; border-top: 1px solid var(--border); }
+  .saved-row div { flex: 1 1 140px; overflow-wrap: anywhere; }
+  .save-new { display: flex; gap: 6px; margin: 6px 0; }
+  .save-new .btn { flex: none; }
   .step-count { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
   .step-total { min-width: 2ch; text-align: center; }
   .unsure { color: #ffa657; }
@@ -164,23 +168,36 @@
   <div class="card hidden" id="dataError"></div>
 
   <div class="tabs">
-    <button id="tab0" class="active">모드 0<br>팀 &amp; 딜사이클</button>
-    <button id="tabGear">모드 1<br>장비 추천</button>
+    <button id="tab0" class="active">계산기</button>
     <button id="tabOps">오퍼레이터 정보</button>
     <button id="tabList">장비 목록</button>
-    <button id="tab5">모드 5 (임시)<br>배틀스킬 횟수</button>
   </div>
 
-  <!-- 모드 0: 팀 편성, 딜사이클, 필요 궁충 -->
-  <div id="mode0">
+  <!-- 계산기: 팀 편성과 딜사이클은 두 모드가 함께 쓴다 -->
+  <div id="calc" data-mode="1">
+    <div class="card">
+      <div class="two-btns">
+        <button class="btn" id="mode1Btn">모드 1<br>사이클 먼저</button>
+        <button class="btn" id="mode2Btn">모드 2<br>장비 먼저</button>
+      </div>
+      <div class="hint only-mode1">팀 → 딜사이클 순서로 짜면 필요한 궁충과 장비를 알려줍니다.</div>
+      <div class="hint only-mode2">팀 → 장비 순서로 넣고 딜사이클을 짜면 게이지가 얼마나 차는지 알려줍니다.</div>
+      <details id="saveBox">
+        <summary>사이클 저장 · 불러오기 <span id="savedCount"></span></summary>
+        <div class="save-new">
+          <input type="text" id="saveName" placeholder="저장할 이름" aria-label="저장할 이름" maxlength="40" />
+          <button class="btn" id="saveCycleBtn">저장</button>
+        </div>
+        <div class="hint" id="saveMessage" role="status"></div>
+        <div id="savedList"></div>
+        <div class="hint">팀, 잠재 단계, 장비 입력, 딜사이클을 이 브라우저에 저장합니다.</div>
+      </details>
+    </div>
     <div class="card">
       <h2>팀 편성</h2>
       <div class="equip-grid" id="teamSlots"></div>
       <details id="customBox">
         <summary>커스텀 오퍼레이터 만들기 · 고치기</summary>
-        <div id="customSlot">
-        <div class="card" id="commonCard">
-          <h2 class="mode5-only">오퍼레이터 &amp; 사이클 수식</h2>
           <div class="row">
             <div class="field">
               <label for="opName">오퍼레이터 이름</label>
@@ -202,10 +219,6 @@
             </div>
           </div>
           <div class="row" style="margin-top:10px">
-            <div class="field mode5-only">
-              <label for="coefB">배틀 계수 (기본 6.5)</label>
-              <input type="number" id="coefB" min="0" step="any" value="6.5" />
-            </div>
             <div class="field">
               <label for="coefY">연계 계수 (기본 10)</label>
               <input type="number" id="coefY" min="0" step="any" value="10" />
@@ -233,9 +246,11 @@
             <button class="btn" id="deleteOpBtn">삭제</button>
           </div>
           <div class="hint" id="opMessage" role="status"></div>
-        </div>
-        </div>
       </details>
+    </div>
+    <div class="card only-mode2">
+      <h2>내 장비의 궁충</h2>
+      <div class="equip-grid" id="myGear"></div>
     </div>
     <div class="card">
       <h2>딜사이클</h2>
@@ -245,16 +260,17 @@
         <button class="btn hidden" id="clearCycleBtn">사이클 비우기</button>
       </div>
     </div>
-    <div class="card">
+    <div class="card only-mode1">
       <h2>오퍼레이터별 필요 궁충</h2>
       <div class="hint">게이지 0에서 시작하는 첫 사이클 기준입니다. 궁극기를 넣으면 그 앞의 회복만 계산합니다.</div>
       <div id="teamResult"></div>
     </div>
-  </div>
-
-  <!-- 모드 1: 장비 추천 -->
-  <div id="modeGear" class="hidden">
-    <div class="card">
+    <div class="card only-mode2">
+      <h2>궁극기를 쓸 수 있나?</h2>
+      <div class="hint">게이지 0에서 시작하는 첫 사이클 기준입니다. 궁극기를 넣으면 그 앞의 회복만 계산합니다.</div>
+      <div id="gaugeResult"></div>
+    </div>
+    <div class="card only-mode1">
       <h2>장비 추천</h2>
       <div class="preset-row" id="gearTargets"></div>
       <div class="field" id="gearReqField" style="margin-bottom:12px">
@@ -301,7 +317,7 @@
         </div>
       </div>
     </div>
-    <div class="card">
+    <div class="card only-mode1">
       <h2>추천 조합</h2>
       <div class="hint">효율 장비가 적은 순 → 방어구 &gt; 장갑 &gt; 부품 → 세트 우선 → 초과분이 적은 순입니다. 단조는 필요한 만큼만 표시합니다.</div>
       <div id="gearSummary" style="margin:8px 0"></div>
@@ -338,70 +354,6 @@
       <div class="hint" id="listSetInfo"></div>
       <div class="equip-grid" id="gearCards" style="margin-top:12px"></div>
       <div class="hint" style="margin-top:12px">궁충 외의 옵션은 0단조 수치입니다. 출처: 나무위키 "명일방주: 엔드필드/장비" (CC BY-NC-SA 2.0 KR)</div>
-    </div>
-  </div>
-
-  <!-- 모드 5 (임시): Y, G를 알 때 최소 B -->
-  <div id="mode5" class="hidden">
-    <div class="card">
-      <h2>장비 선택 (G)</h2>
-      <div class="preset-row">
-        <button class="btn preset" data-preset="none">효율 장비 없음</button>
-        <button class="btn preset" data-preset="3set-top">3세트 (상의 제외)</button>
-        <button class="btn preset" data-preset="3set-glove">3세트 (장갑 제외)</button>
-        <button class="btn preset" data-preset="3set-part1">3세트 (부품1 제외)</button>
-        <button class="btn preset" data-preset="full-set">4세트</button>
-        <button class="btn preset" data-preset="full-single">4단일</button>
-        <button class="btn preset" data-preset="lv0">모두 0단조</button>
-        <button class="btn preset" data-preset="lv3">모두 3단조</button>
-      </div>
-      <div class="equip-grid" id="equipGrid"></div>
-      <div class="hint" style="margin-top:8px">궁극기 효율 옵션이 달려있지 않은 장비는 '효율 옵션 없음'을 선택하세요.</div>
-      <div class="row" style="margin-top:12px">
-        <div class="field">
-          <label for="other1">기타 효율 (%) - ex) 질베르타 2재능 등</label>
-          <input type="number" id="other1" min="0" step="any" value="0" />
-        </div>
-      </div>
-      <div class="hint">총 추가 효율 = <b id="gPctView">0.00%</b> → (1 + G) = <b id="gDivView">1.0000</b></div>
-    </div>
-
-    <div class="card">
-      <h2>사이클 횟수 입력</h2>
-      <div class="row">
-        <div class="field">
-          <label>연계스킬 횟수 (Y)</label>
-          <div class="stepper">
-            <button id="y1Down">−</button>
-            <div class="val" id="y1Val">0</div>
-            <button id="y1Up">+</button>
-          </div>
-        </div>
-      </div>
-      <div id="mode5Terms"></div>
-    </div>
-
-    <div class="result">
-      <div>필요한 최소 배틀스킬 횟수 B</div>
-      <div class="big" id="bResult">—</div>
-      <div class="small" id="bDetail"></div>
-      <div style="margin-top:10px">
-        <button class="btn" id="saveNoteBtn">현재 설정 기록하기</button>
-      </div>
-    </div>
-
-    <div class="card" id="noteCard">
-      <h2>기록 노트 <span id="noteCount" class="hint"></span></h2>
-      <div class="hint">여러 장비/연계 조합을 저장해서 비교하세요. H와 돌파 감소는 공통 적용됩니다. 기록은 이 브라우저에 저장됩니다.</div>
-      <table>
-        <thead>
-          <tr><th>#</th><th>오퍼레이터</th><th>장비 구성</th><th>무기/기타</th><th>연계 횟수</th><th>총 효율</th><th>배틀스킬 횟수</th><th></th></tr>
-        </thead>
-        <tbody id="noteBody"></tbody>
-      </table>
-      <div style="text-align:center; margin-top:10px">
-        <button class="btn hidden" id="clearNotesBtn">전체 삭제</button>
-      </div>
     </div>
   </div>
 
@@ -534,7 +486,7 @@ const SKILL_SECTIONS = [['일반공격', '일반 공격'], ['배틀스킬', '배
 for (const [file, ok] of [
   ['data/operators.js', typeof OPERATOR_FILES !== 'undefined'],
   ['data/gear.js', typeof GEAR !== 'undefined' && typeof SETS !== 'undefined'],
-  ['data/equipment.js', typeof EQUIP_DATA !== 'undefined' && typeof WEAPON_DATA !== 'undefined'],
+  ['data/equipment.js', typeof WEAPON_DATA !== 'undefined'],
 ]) {
   if (ok) continue;
   showDataError([`${file} 파일을 읽지 못했습니다.`, '최근에 고친 곳의 쉼표(,), 따옴표(\'), 괄호가 빠지지 않았는지 확인하세요.']);
@@ -564,7 +516,6 @@ for (const name of OPERATOR_FILES) {
   BUILTIN_PRESETS[name] = {
     h: calc.궁극기게이지,
     hReduce: 0,
-    coefB: calc.배틀회복 ?? DEFAULTS.배틀회복,
     battleGet: calc.배틀회복 ?? DEFAULTS.배틀회복, // 팀의 배틀스킬로 얻는 회복 (커스텀 오퍼레이터는 없으면 기본값)
     coefY: calc.연계회복 ?? DEFAULTS.연계회복,
     battleCost: calc.배틀소모 ?? DEFAULTS.배틀소모,
@@ -604,7 +555,6 @@ function storageKey(key) {
   return location.search === '?check' ? key + '_check' : key;
 }
 
-const TYPE_LABEL = { none: '없음', single: '단일', set: '세트' };
 const EPS = 1e-9;      // 부동소수점 비교용 오차 허용
 
 
@@ -620,113 +570,11 @@ function getHEff() {
   return num('hInput') * (1 - r / 100);
 }
 
-// ===== 모드 5: 장비 선택 UI =====
-const SLOTS = [
-  { id: 'weapon', key: 'weapon', name: '무기' },
-  { id: 'top',    key: 'top',    name: '상의' },
-  { id: 'glove',  key: 'glove',  name: '장갑' },
-  { id: 'part1',  key: 'part',   name: '부품 1' },
-  { id: 'part2',  key: 'part',   name: '부품 2' },
-];
-
 const WEAPON_LEVEL_LABELS = [
   'Lv.1 (기본)', 'Lv.2 (돌파)', 'Lv.3 (돌파 한계)',
   'Lv.4 (식각 +1)', 'Lv.5 (식각 +2)', 'Lv.6 (식각 +3)',
   'Lv.7 (식각 +4)', 'Lv.8 (식각 +5)', 'Lv.9 (식각 +6)',
 ];
-
-function buildEquipUI() {
-  const grid = document.getElementById('equipGrid');
-  for (const s of SLOTS) {
-    const div = document.createElement('div');
-    div.className = 'slot';
-    if (s.key === 'weapon') {
-      div.innerHTML =
-        `<div class="slot-name">${s.name}</div>` +
-        `<select id="weaponType">` +
-          `<option value="none">효율 옵션 없음</option>` +
-          `<option value="대">대 (사명의 길 등)</option>` +
-          `<option value="중">중 (밸런스형 5~6성)</option>` +
-          `<option value="소">소 (4성 이하)</option>` +
-        `</select>` +
-        `<select id="weaponLevel" disabled>` +
-          WEAPON_LEVEL_LABELS.map((l, i) => `<option value="${i}">${l}</option>`).join('') +
-        `</select>` +
-        `<div class="slot-val" id="weaponVal">+0.00%</div>`;
-    } else {
-      div.innerHTML =
-        `<div class="slot-name">${s.name}</div>` +
-        `<select id="${s.id}Type">` +
-          `<option value="none">효율 옵션 없음</option>` +
-          `<option value="single">단일 장비</option>` +
-          `<option value="set">세트 장비</option>` +
-        `</select>` +
-        `<select id="${s.id}Level" disabled>` +
-          `<option value="0">0단조</option>` +
-          `<option value="1">1단조</option>` +
-          `<option value="2">2단조</option>` +
-          `<option value="3">3단조</option>` +
-        `</select>` +
-        `<div class="slot-val" id="${s.id}Val">+0.00%</div>`;
-    }
-    grid.appendChild(div);
-    document.getElementById(s.id + 'Type').addEventListener('change', () => {
-      document.getElementById(s.id + 'Level').disabled =
-        document.getElementById(s.id + 'Type').value === 'none';
-      recalc();
-    });
-    document.getElementById(s.id + 'Level').addEventListener('change', recalc);
-  }
-}
-
-function slotValue(id, key) {
-  const t = document.getElementById(id + 'Type').value;
-  if (t === 'none') return 0;
-  const lv = +document.getElementById(id + 'Level').value;
-  if (key === 'weapon') return WEAPON_DATA[t][lv];
-  return EQUIP_DATA[key][t][lv];
-}
-
-// ===== 장비 프리셋 =====
-// 타입 프리셋은 장비 타입(없음/단일/세트)만 일괄 변경하고 단조 레벨은 유지한다.
-// 단조 프리셋(lv0/lv3)은 단조 레벨만 일괄 변경하고 타입은 유지한다.
-// 어느 프리셋이든 무기는 바꾸지 않는다. 키는 SLOTS의 id와 같다.
-const PRESETS = {
-  'none':        { top: 'none',   glove: 'none',   part1: 'none',   part2: 'none' },
-  '3set-top':    { top: 'none',   glove: 'set',    part1: 'set',    part2: 'set' },
-  '3set-glove':  { top: 'set',    glove: 'none',   part1: 'set',    part2: 'set' },
-  '3set-part1':  { top: 'set',    glove: 'set',    part1: 'none',   part2: 'set' },
-  'full-set':    { top: 'set',    glove: 'set',    part1: 'set',    part2: 'set' },
-  'full-single': { top: 'single', glove: 'single', part1: 'single', part2: 'single' },
-};
-
-function applyPreset(name) {
-  if (name === 'lv0' || name === 'lv3') {
-    const lv = name === 'lv0' ? '0' : '3';
-    for (const s of SLOTS) {
-      if (s.key !== 'weapon') document.getElementById(s.id + 'Level').value = lv;
-    }
-    recalc();
-    return;
-  }
-  const p = PRESETS[name];
-  if (!p) return;
-  for (const [id, type] of Object.entries(p)) {
-    document.getElementById(id + 'Type').value = type;
-    document.getElementById(id + 'Level').disabled = (type === 'none');
-  }
-  recalc();
-}
-
-// ===== Y 스테퍼 =====
-function makeStepper(upId, downId, valId) {
-  let v = 0;
-  const view = document.getElementById(valId);
-  document.getElementById(upId).addEventListener('click', () => { v++; view.textContent = v; recalc(); });
-  document.getElementById(downId).addEventListener('click', () => { if (v > 0) { v--; view.textContent = v; recalc(); } });
-  return () => v;
-}
-let getY1;
 
 // ===== 오퍼레이터 프리셋 =====
 // 내장 프리셋 데이터는 data/operators.js에 있습니다.
@@ -751,7 +599,7 @@ function saveOpPresets(presets) {
   }
   localStorage.setItem(OP_PRESET_KEY, JSON.stringify(toSave));
   updateOpPresetList();
-  updateTeam(); // 모드 0의 팀에도 바뀐 프리셋을 반영
+  updateTeam(); // 팀에도 바뀐 프리셋을 반영
 }
 
 function updateOpPresetList() {
@@ -773,7 +621,6 @@ function saveOpPreset() {
   presets[name] = {
     h: num('hInput'),
     hReduce: num('hReduce'),
-    coefB: num('coefB'),
     coefY: num('coefY'),
     terms: getCustomTerms().map(t => ({ coef: t.coef, name: t.name, memo: t.memo })),
   };
@@ -787,13 +634,12 @@ function loadOpPreset(name) {
   document.getElementById('opName').value = name;
   document.getElementById('hInput').value = p.h;
   document.getElementById('hReduce').value = p.hReduce;
-  document.getElementById('coefB').value = p.coefB;
   document.getElementById('coefY').value = p.coefY;
   // 추가 항 복원
   document.getElementById('customTerms').innerHTML = '';
   const changesCost = (p.battleCost ?? DEFAULTS.배틀소모) !== DEFAULTS.배틀소모 ||
     (p.terms || []).some(t => [t, ...(t.byLevel || [])].some(v => v.refund || v.cost));
-  showOpMessage(changesCost ? `${name}의 스킬게이지 소모량과 반환은 모드 0에서만 계산합니다.` : '');
+  showOpMessage(changesCost ? `${name}의 스킬게이지 소모량과 반환은 커스텀 오퍼레이터로 옮겨지지 않습니다.` : '');
   for (const t of (p.terms || []).filter(t => t.coef || !t.trigger)) {
     addTerm();
     const rows = document.querySelectorAll('#customTerms .term-row');
@@ -835,7 +681,6 @@ function addTerm() {
   div.querySelector('.term-coef').addEventListener('input', recalc);
   div.querySelector('.term-del').addEventListener('click', () => {
     div.remove();
-    delete mode5TermCounts[name];
     recalc();
   });
   recalc();
@@ -852,224 +697,22 @@ function getCustomTerms() {
   return terms;
 }
 
-function getFormulaText() {
-  const cB = num('coefB');
-  const cY = num('coefY');
-  let rhs = `${cB}B + ${cY}Y`;
-  for (const t of getCustomTerms()) rhs += ` + ${t.coef}${t.name}`;
-  return `H / (1 + G) ≤ ${rhs}`;
-}
-
 // 화면 표시용: 변수를 옐로우로 강조한 HTML
 function getFormulaHTML() {
   const v = s => `<span class="var">${s}</span>`;
-  const cB = num('coefB');
   const cY = num('coefY');
-  let rhs = `${cB}${v('B')} + ${cY}${v('Y')}`;
+  let rhs = `${DEFAULTS.배틀회복}${v('B')} + ${cY}${v('Y')}`;
   for (const t of getCustomTerms()) rhs += ` + ${t.coef}${v(t.name)}`;
   return `${v('H')} / (1 + ${v('G')}) ≤ ${rhs}`;
 }
 
-// ===== 모드 5: 커스텀 항 횟수 입력 =====
-// 추가 회복 항이 있으면 횟수 스테퍼를 자동 생성한다.
-let mode5TermCounts = {}; // { w: 0, x: 1, ... }
-let mode5TermSig = '';
-
-function renderTermSteppers() {
-  const counts = mode5TermCounts;
-  const terms = getCustomTerms();
-  const container = document.getElementById('mode5Terms');
-  const sig = terms.map(t => t.name).join(',');
-  if (sig !== mode5TermSig) {
-    mode5TermSig = sig;
-    container.innerHTML = '';
-    if (terms.length > 0) {
-      const row = document.createElement('div');
-      row.className = 'row';
-      row.style.marginTop = '10px';
-      for (const t of terms) {
-        if (!(t.name in counts)) counts[t.name] = 0;
-        const field = document.createElement('div');
-        field.className = 'field';
-        field.innerHTML =
-          `<label data-term-label="${t.name}"></label>` +
-          `<div class="stepper">` +
-            `<button data-term-down="${t.name}">−</button>` +
-            `<div class="val" data-term-val="${t.name}">${counts[t.name]}</div>` +
-            `<button data-term-up="${t.name}">+</button>` +
-          `</div>`;
-        row.appendChild(field);
-      }
-      container.appendChild(row);
-      container.querySelectorAll('[data-term-up]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const n = btn.dataset.termUp;
-          counts[n]++;
-          container.querySelector(`[data-term-val="${n}"]`).textContent = counts[n];
-          recalc();
-        });
-      });
-      container.querySelectorAll('[data-term-down]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const n = btn.dataset.termDown;
-          if (counts[n] > 0) {
-            counts[n]--;
-            container.querySelector(`[data-term-val="${n}"]`).textContent = counts[n];
-            recalc();
-          }
-        });
-      });
-    }
-  }
-  // 계수가 바뀌었을 수 있으니 라벨은 매번 갱신
-  for (const t of terms) {
-    const lbl = container.querySelector(`[data-term-label="${t.name}"]`);
-    if (lbl) lbl.textContent = `${t.name} 횟수 (계수 ${t.coef})`;
-  }
-}
-
-// ===== 기록 노트 =====
-const NOTE_KEY = storageKey('endfield_notes');
-let notes = loadNotes();
-
-// 저장된 기록을 읽는다. 표에 그릴 수 없는 깨진 기록은 버린다.
-function loadNotes() {
-  try {
-    return JSON.parse(localStorage.getItem(NOTE_KEY)).filter(n =>
-      [n.name, n.equip].every(v => typeof v === 'string') &&
-      [n.weapon, n.other, n.y, n.gPct, n.b].every(Number.isFinite));
-  } catch { return []; }
-}
-
-// 기록이 바뀔 때마다 저장하고 표를 다시 그린다
-function updateNotes() {
-  try {
-    localStorage.setItem(NOTE_KEY, JSON.stringify(notes));
-  } catch { /* 저장이 막힌 브라우저에서는 새로고침 전까지만 유지된다 */ }
-  renderNotes();
-}
-
-function getEquipSummary() {
-  const parts = [];
-  for (const s of SLOTS) {
-    const t = document.getElementById(s.id + 'Type').value;
-    if (t === 'none') continue;
-    const lv = +document.getElementById(s.id + 'Level').value;
-    if (s.key === 'weapon') {
-      parts.push(`무기 ${t} Lv.${lv + 1}`);
-    } else {
-      parts.push(`${s.name} ${TYPE_LABEL[t]}${lv}단조`);
-    }
-  }
-  return parts.length ? parts.join(', ') : '효율 장비 없음';
-}
-
-function saveNote() {
-  if (num('coefB') <= 0) return; // 계산할 수 없는 상태 (화면에 안내가 표시됨)
-  const { gPct, Y, B } = calcMode5(getHEff());
-  const name = document.getElementById('opName').value.trim() || '이름 없음';
-  notes.push({
-    name: name,
-    equip: getEquipSummary(),
-    weapon: slotValue('weapon', 'weapon'),
-    other: num('other1'),
-    y: Y,
-    gPct: gPct,
-    b: B,
-    formula: getFormulaText(),
-  });
-  updateNotes();
-}
-
-function deleteNote(idx) {
-  notes.splice(idx, 1);
-  updateNotes();
-}
-
-function clearNotes() {
-  notes = [];
-  updateNotes();
-}
-
-function renderNotes() {
-  const body = document.getElementById('noteBody');
-  const countView = document.getElementById('noteCount');
-  const clearBtn = document.getElementById('clearNotesBtn');
-  body.innerHTML = '';
-  countView.textContent = notes.length ? `(${notes.length}개)` : '';
-  clearBtn.classList.toggle('hidden', notes.length === 0);
-  if (notes.length === 0) {
-    body.innerHTML = '<tr><td colspan="8">저장된 기록이 없습니다</td></tr>';
-    return;
-  }
-  notes.forEach((n, i) => {
-    const tr = document.createElement('tr');
-    tr.innerHTML =
-      `<td>${i + 1}</td>` +
-      `<td></td>` +
-      `<td style="text-align:left">${n.equip}</td>` +
-      `<td>${n.weapon.toFixed(1)}% / ${n.other.toFixed(1)}%</td>` +
-      `<td>${n.y}</td>` +
-      `<td>${n.gPct.toFixed(2)}%</td>` +
-      `<td><b>${n.b.toFixed(4)}회</b></td>` +
-      `<td><span class="note-del" data-idx="${i}">삭제</span></td>`;
-    tr.cells[1].textContent = n.name; // 사용자가 쓴 글자는 HTML로 해석하지 않는다
-    if (n.formula && n.formula !== 'H / (1 + G) ≤ 6.5B + 10Y') {
-      tr.title = n.formula;
-    }
-    body.appendChild(tr);
-  });
-  body.querySelectorAll('.note-del').forEach(el => {
-    el.addEventListener('click', () => deleteNote(+el.dataset.idx));
-  });
-}
-
-// ===== 화면 갱신 =====
+// 커스텀 오퍼레이터 칸의 수식을 다시 그린다
 function recalc() {
-  const Heff = getHEff();
-  document.getElementById('hEffView').textContent = Heff.toFixed(2);
-  renderTermSteppers();
-  recalcMode5(Heff);
-}
-
-// 모드 5 계산: 화면 표시와 기록 노트가 함께 쓴다 (계산식은 여기만 고치면 됨)
-// H/(1+G) ≤ cB·B + cY·Y + Σ(추가항)  →  B ≥ (H/(1+G) − cY·Y − Σ) / cB
-function calcMode5(Heff) {
-  let gPct = num('other1');
-  for (const s of SLOTS) gPct += slotValue(s.id, s.key); // 무기도 SLOTS에 들어 있음
-  const G = gPct / 100;
-  const Y = getY1();
-  const cB = num('coefB');
-  let rhs = num('coefY') * Y;
-  for (const t of getCustomTerms()) rhs += t.coef * (mode5TermCounts[t.name] || 0);
-  const B = cB > 0 ? Math.max(0, (Heff / (1 + G) - rhs) / cB) : 0;
-  return { gPct, G, Y, cB, B };
-}
-
-function recalcMode5(Heff) {
-  for (const s of SLOTS) {
-    document.getElementById(s.id + 'Val').textContent = '+' + slotValue(s.id, s.key).toFixed(2) + '%';
-  }
-  const { gPct, G, cB, B } = calcMode5(Heff);
-  document.getElementById('gPctView').textContent = gPct.toFixed(2) + '%';
-  document.getElementById('gDivView').textContent = (1 + G).toFixed(4);
+  document.getElementById('hEffView').textContent = getHEff().toFixed(2);
   document.getElementById('formulaView').innerHTML = getFormulaHTML();
-
-  const big = document.getElementById('bResult');
-  const detail = document.getElementById('bDetail');
-  if (cB <= 0) {
-    big.textContent = '—';
-    detail.textContent = '배틀스킬 계수를 0보다 크게 설정하세요';
-  } else if (B === 0) {
-    big.textContent = '0회';
-    detail.textContent = '배틀스킬 없이 궁극기 사용 가능';
-  } else {
-    big.textContent = B.toFixed(4) + '회';
-    detail.textContent = '이 횟수 이상 사용해야 궁극기 사용 가능';
-  }
 }
 
-// ===== 모드 0: 팀 편성과 딜사이클 =====
+// ===== 팀 편성과 딜사이클 (두 모드가 함께 쓴다) =====
 // team: 4칸, { name: 오퍼레이터 이름(빈칸은 ''), reduce: 돌파 게이지 감소 %, potential: 잠재 단계 0~5 }
 // cycle: 사용 순서대로 { name, skill: 'battle'|'combo'|'ult', terms: [발동한 특수효과 이름. 두 번 발동하면 두 번 적는다] }
 const TEAM_KEY = storageKey('endfield_team');
@@ -1077,6 +720,7 @@ const TEAM_SIZE = 4;
 const SKILL_LABEL = { battle: '배틀스킬', combo: '연계스킬', ult: '궁극기' };
 let team = [];
 let cycle = [];
+let mode = 1; // 1: 사이클을 먼저 짜고 장비를 추천받는다. 2: 장비를 먼저 넣고 사이클을 짠다
 
 // 잠재 단계까지 바뀐 값을 적용한 오퍼레이터
 function atPotential(op, level = 0) {
@@ -1099,7 +743,7 @@ function teamOps(members, presets) {
 
 const countTerm = (step, term) => step.terms.filter(n => n === term.name).length;
 
-// 모드 0 계산식: 필요 궁충 = 게이지 ÷ (본인 궁극기 전까지의 회복량) − 1
+// 계산식: 필요 궁충 = 게이지 ÷ (본인 궁극기 전까지의 회복량) − 1
 // members에는 steps에 나오는 오퍼레이터가 모두 있어야 한다
 function calcTeam(members, steps, presets) {
   const ops = teamOps(members, presets);
@@ -1177,13 +821,14 @@ function loadTeam() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(TEAM_KEY)); } catch { /* 깨진 저장값은 빈 팀으로 시작 */ }
   const list = v => Array.isArray(v) ? v : [];
+  mode = saved?.mode === 2 ? 2 : 1;
   cleanTeam(list(saved?.team), list(saved?.cycle));
   renderTeam();
 }
 
 function saveTeam() {
   try {
-    localStorage.setItem(TEAM_KEY, JSON.stringify({ team, cycle }));
+    localStorage.setItem(TEAM_KEY, JSON.stringify({ team, cycle, mode }));
   } catch { /* 저장이 막힌 브라우저에서는 새로고침 전까지만 유지된다 */ }
 }
 
@@ -1209,13 +854,30 @@ function makeButton(text, data, onClick, className = 'btn') {
   return b;
 }
 
+function setMode(m) {
+  mode = m;
+  saveTeam();
+  renderTeam();
+}
+
 function renderTeam() {
+  document.getElementById('calc').dataset.mode = mode;
+  for (const m of [1, 2]) document.getElementById(`mode${m}Btn`).setAttribute('aria-pressed', mode === m);
+  renderTeamSlots(getOpPresets());
+  if (mode === 2) renderMyGear();
+  renderCycleAndResult();
+}
+
+// 팀과 장비 입력 칸은 그대로 두고 나머지만 다시 그린다 (입력 중인 칸이 사라지지 않게)
+function renderCycleAndResult() {
   const ops = getOpPresets();
-  renderTeamSlots(ops);
   const resolved = teamOps(team, ops);
-  renderSkillButtons(resolved);
-  renderCycle(resolved);
+  const gauges = mode === 2 ? teamGauges(ops) : [];
+  renderSkillButtons(resolved, gauges);
+  renderCycle(resolved, gauges);
+  if (mode === 2) return renderGaugeResult(gauges);
   renderTeamResult(ops);
+  renderGear();
 }
 
 function renderTeamSlots(ops) {
@@ -1248,7 +910,7 @@ function renderTeamSlots(ops) {
       reduce.addEventListener('input', () => {
         m.reduce = clampPct(reduce.value);
         saveTeam();
-        renderTeamResult(ops); // 입력 중인 칸이 사라지지 않게 결과만 다시 그린다
+        renderCycleAndResult();
       });
       label.append(reduce);
       slot.append(label);
@@ -1257,12 +919,23 @@ function renderTeamSlots(ops) {
   }));
 }
 
-function renderSkillButtons(ops) {
+function renderSkillButtons(ops, gauges) {
   const rows = [];
   team.forEach((m, slot) => {
     if (!m.name) return;
     const row = make('div', 'skill-row');
-    row.append(make('div', 'slot-name', m.name));
+    const g = gauges.find(x => x.name === m.name);
+    const head = make('div', 'gauge-head');
+    head.append(make('span', 'slot-name', m.name));
+    row.append(head);
+    if (g) {
+      head.append(make('span', g.short ? 'hint' : 'hint combo-eff', gaugeText(g), { gauge: slot }));
+      const bar = make('div', 'gauge' + (g.short ? '' : ' full'));
+      const fill = make('div');
+      fill.style.width = `${g.h ? Math.min(g.filled / g.h, 1) * 100 : 100}%`;
+      bar.append(fill);
+      row.append(bar);
+    }
     const buttons = make('div', 'skill-btns');
     for (const [skill, label] of Object.entries(SKILL_LABEL)) {
       const b = makeButton('+ ' + label, { slot, skill }, () => {
@@ -1302,13 +975,15 @@ function termEffect(t) {
   return texts.join(', ');
 }
 
-function renderCycle(ops) {
+function renderCycle(ops, gauges) {
   document.getElementById('clearCycleBtn').classList.toggle('hidden', cycle.length === 0);
   document.getElementById('cycleList').replaceChildren(...cycle.map((s, i) => {
     const li = make('li', 'step' + (s.skill === 'ult' ? ' step-ult' : ''));
     const terms = stepTerms(ops[s.name], s.skill);
     const event = s.skill === 'event' && terms.find(t => s.terms.includes(t.name));
     li.append(make('span', 'step-num', i + 1), make('span', 'step-name', `${s.name} ${event ? event.label : SKILL_LABEL[s.skill]}`));
+    const g = s.skill === 'ult' && gauges.find(x => x.name === s.name);
+    if (g) li.append(make('span', g.short ? 'hint unsure' : 'hint combo-eff', g.short ? `게이지 ${short(g.short)} 부족` : '가능'));
     if (event) li.append(make('span', 'hint', `+${event.coef}`));
     else for (const t of terms) {
       const setCount = n => () => {
@@ -1362,13 +1037,16 @@ function renderCycle(ops) {
   }));
 }
 
+const short = v => String(+v.toFixed(2));
+
 function renderTeamResult(ops) {
-  const n = v => String(+v.toFixed(2));
+  const n = short;
   const cards = calcTeam(team.filter(m => m.name), cycle, ops).map(r => {
     const card = make('div', 'result', undefined, { slot: team.findIndex(m => m.name === r.name) });
     card.append(
       make('div', '', r.name),
       make('div', 'big', r.reqPct === null ? '계산 불가' : r.reqPct.toFixed(2) + '%'),
+      ...(r.reqPct ? [make('div', 'small', `게임 화면의 궁극기 충전 효율로는 ${(100 + r.reqPct).toFixed(2)}%`)] : []),
       make('div', 'small', `게이지 ${n(r.h)} · 회복 ${n(r.total)} (배틀 ${n(r.battle)} + 연계 ${n(r.combo)} + 추가 ${n(r.special)})`),
       ...r.boosts.map(b => make('div', 'small', `${b.label} +${b.pct}%를 뺀 값`)),
       make('div', 'small', r.usesUlt ? '궁극기 앞까지의 회복 기준' : '사이클 전체 회복 기준 (궁극기 없음)'));
@@ -1376,6 +1054,272 @@ function renderTeamResult(ops) {
   });
   document.getElementById('teamResult').replaceChildren(
     ...(cards.length ? cards : [make('div', 'hint', '팀을 편성하면 결과가 나옵니다.')]));
+}
+
+// ===== 모드 2: 내 장비로 차는 게이지 =====
+// 장비 입력: { by: 'total'(게임 화면의 합계) | 'slots'(장비를 직접 선택), total: 화면에 나온 %, 장비가 없으면 100,
+//   weapon: { name: 무기 옵션, level }, top·glove·part1·part2: { name: 장비 이름, level: 단조 }, other: 기타 % }
+const MY_GEAR_KEY = storageKey('endfield_my_gear');
+const BASE_PCT = 100; // 장비가 없을 때 게임 화면에 나오는 궁극기 충전 효율
+const MY_SLOTS = [['top', '방어구', '방어구'], ['glove', '장갑', '장갑'], ['part1', '부품', '부품 1'], ['part2', '부품', '부품 2']];
+let myGear = {}; // { 오퍼레이터 이름: 장비 입력 }
+
+// 빠졌거나 잘못된 값은 기본값으로 바꾼다
+function cleanGear(g) {
+  const slot = (v, ok, max) => ok(v?.name) ? { name: v.name, level: Math.min(Math.trunc(num0(v.level)), max) } : { name: '', level: 0 };
+  return {
+    by: g?.by === 'slots' ? 'slots' : 'total',
+    total: g?.total === undefined ? BASE_PCT : num0(g.total),
+    weapon: slot(g?.weapon, n => Object.hasOwn(WEAPON_DATA, n), WEAPON_LEVEL_LABELS.length - 1),
+    ...Object.fromEntries(MY_SLOTS.map(([id, part]) => [id, slot(g?.[id], n => Object.hasOwn(GEAR, n) && GEAR[n].부위 === part, 3)])),
+    other: num0(g?.other),
+  };
+}
+
+const myGearOf = name => cleanGear(Object.hasOwn(myGear, name) ? myGear[name] : undefined);
+
+function loadMyGear() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(MY_GEAR_KEY));
+    myGear = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+  } catch { myGear = {}; }
+}
+
+function saveMyGear() {
+  try {
+    localStorage.setItem(MY_GEAR_KEY, JSON.stringify(myGear));
+  } catch { /* 저장이 막힌 브라우저에서는 새로고침 전까지만 유지된다 */ }
+}
+
+// 세트효과로 얻는 궁충
+function gearSetBonus(g) {
+  const sets = MY_SLOTS.map(([id]) => GEAR[g[id].name]?.세트).filter(Boolean);
+  return [...new Set(sets)].filter(n => sets.filter(x => x === n).length >= SET_COUNT).reduce((sum, n) => sum + (SETS[n].궁충 || 0), 0);
+}
+
+// 무기와 장비로 더한 궁충 (%)
+function gearPct(g) {
+  if (g.by === 'total') return Math.max(0, g.total - BASE_PCT);
+  return (g.weapon.name ? WEAPON_DATA[g.weapon.name][g.weapon.level] : 0) + g.other + gearSetBonus(g) +
+    MY_SLOTS.reduce((sum, [id]) => sum + (GEAR[g[id].name]?.궁충?.[g[id].level] ?? 0), 0);
+}
+
+// 지금 사이클과 장비로 팀원마다 게이지가 얼마나 차는지. 궁극기를 넣었으면 그 직전까지다.
+function teamGauges(ops) {
+  const members = team.filter(m => m.name);
+  const fills = steps => calcTeam(members, steps, ops).map(r => {
+    const pct = gearPct(myGearOf(r.name));
+    const rate = 1 + (pct + r.boosts.reduce((sum, b) => sum + b.pct, 0)) / 100;
+    const gap = r.h - r.total * rate;
+    return { ...r, pct, rate, filled: r.total * rate, short: gap > 1e-6 ? gap : 0 };
+  });
+  const byStep = cycle.map((_, i) => fills(cycle.slice(0, i + 1)));
+  return fills(cycle).map((g, k) => ({
+    ...g,
+    readyAt: g.short ? null : byStep.findIndex(list => !list[k].short) + 1, // 몇 번째 기술 뒤에 가득 차는지
+    battleGet: ops[g.name].battleGet ?? DEFAULTS.배틀회복,
+  }));
+}
+
+const gaugeText = g => `${short(g.short ? g.filled : g.h)} / ${short(g.h)}`;
+
+function renderGaugeResult(gauges) {
+  document.getElementById('gaugeResult').replaceChildren(...(gauges.length ? gauges.map(g => {
+    const card = make('div', 'result', undefined, { slot: team.findIndex(m => m.name === g.name) });
+    const line = t => make('div', 'small', t);
+    card.append(make('div', '', g.name), make('div', 'big' + (g.short ? ' unsure' : ''), g.short ? `${short(g.short)} 부족` : '궁극기 가능'),
+      line(`게이지 ${gaugeText(g)} · 장비 궁충 ${g.pct.toFixed(2)}%`),
+      ...g.boosts.map(b => line(`${b.label} +${b.pct}% 포함`)));
+    if (!g.short) card.append(line(`${g.readyAt ? `${g.readyAt}번 기술 뒤부터 쓸 수 있음 · ` : ''}여유 ${short(Math.max(0, g.filled - g.h))}`));
+    else {
+      const more = [];
+      if (g.reqPct !== null) more.push(`궁충 ${(g.reqPct - g.pct).toFixed(2)}%가 더 필요`);
+      if (g.battleGet) more.push(`스킬게이지 100을 쓰는 배틀스킬 ${Math.ceil(g.short / (g.battleGet * g.rate) - 1e-6)}번`);
+      card.append(line(more.length ? more.join(' 또는 ') : '딜사이클에 게이지를 회복할 기술을 넣어 주세요.'));
+    }
+    return card;
+  }) : [make('div', 'hint', '팀을 편성하면 결과가 나옵니다.')]));
+}
+
+function renderMyGear() {
+  const cards = team.flatMap((m, slot) => m.name ? [myGearCard(m.name, slot)] : []);
+  document.getElementById('myGear').replaceChildren(...(cards.length ? cards : [make('div', 'hint', '먼저 위에서 오퍼레이터를 고르세요.')]));
+}
+
+function myGearCard(name, slot) {
+  const g = myGearOf(name);
+  const card = make('div', 'slot');
+  const sum = make('div', 'slot-val');
+  const warn = make('div', 'hint unsure');
+  const showSum = () => {
+    const now = myGearOf(name);
+    const pct = gearPct(now);
+    const bonus = now.by === 'slots' ? gearSetBonus(now) : 0;
+    sum.textContent = `궁충 +${short(pct)}%` + (now.by === 'slots' ? ` (게임 화면 ${(BASE_PCT + pct).toFixed(1)}%)` : '');
+    warn.textContent = now.by === 'total' && now.total < BASE_PCT ? '장비가 없어도 100%입니다. 게임 화면의 숫자(100 이상)를 그대로 적으세요.'
+      : bonus ? `세트효과 ${bonus}% 포함` : '';
+    warn.classList.toggle('unsure', !bonus);
+  };
+  const change = (key, value) => {
+    myGear[name] = { ...myGearOf(name), [key]: value };
+    saveMyGear();
+    showSum();
+    renderCycleAndResult();
+  };
+  const numberInput = (label, key) => {
+    const box = make('label', '', label);
+    const e = make('input', '', undefined, { slot, field: key });
+    Object.assign(e, { type: 'number', min: 0, step: 'any', value: g[key], inputMode: 'decimal' });
+    e.addEventListener('input', () => change(key, num0(e.value)));
+    box.append(e);
+    return box;
+  };
+  // 이름과 레벨을 고르는 한 쌍. options: [[묶음 이름, [[보이는 글자, 값], ...]], ...]
+  const picker = (id, label, empty, options, levels) => {
+    const row = make('div', 'gear-pick');
+    const pick = make('select', '', undefined, { slot, field: id });
+    const level = make('select', '', undefined, { slot, field: id + 'Level' });
+    pick.setAttribute('aria-label', label);
+    level.setAttribute('aria-label', label + ' 레벨');
+    pick.append(new Option(empty, ''));
+    for (const [title, list] of options) {
+      const group = make('optgroup');
+      group.label = title;
+      group.append(...list.map(([text, value]) => new Option(text, value)));
+      pick.append(group);
+    }
+    levels.forEach((text, i) => level.append(new Option(text, i)));
+    pick.value = g[id].name;
+    level.value = g[id].level;
+    const update = () => {
+      level.disabled = !pick.value || (id !== 'weapon' && !GEAR[pick.value].궁충);
+      change(id, { name: pick.value, level: Number(level.value) });
+    };
+    level.disabled = !pick.value || (id !== 'weapon' && !GEAR[pick.value].궁충);
+    pick.addEventListener('change', update);
+    level.addEventListener('change', update);
+    row.append(make('label', '', label), pick, level);
+    return row;
+  };
+
+  const toggle = make('div', 'two-btns');
+  for (const [by, label] of [['total', '합계 입력'], ['slots', '장비 선택']]) {
+    const b = makeButton(label, { slot, field: 'by-' + by }, () => { change('by', by); renderMyGear(); }, 'btn preset');
+    b.setAttribute('aria-pressed', g.by === by);
+    toggle.append(b);
+  }
+  card.append(make('div', 'slot-name', name), toggle);
+  if (g.by === 'total') card.append(numberInput('게임 화면의 궁극기 충전 효율 (%)', 'total'));
+  else {
+    card.append(picker('weapon', '무기 효율 옵션', '없음', [['크기', [['대 (사명의 길 등)', '대'], ['중 (밸런스형 5~6성)', '중'], ['소 (4성 이하)', '소']]]], WEAPON_LEVEL_LABELS));
+    for (const [id, part, label] of MY_SLOTS) {
+      const list = Object.entries(GEAR).filter(([, x]) => x.부위 === part);
+      const option = ([n, x]) => [`${n} · Lv.${x.레벨}`, n];
+      card.append(picker(id, label, '궁충 없는 장비', [
+        ['궁충이 있는 장비', list.filter(([, x]) => x.궁충).map(option)],
+        ['세트효과로 궁충을 주는 장비', list.filter(([, x]) => !x.궁충 && SETS[x.세트]?.궁충).map(option)],
+      ], ['0단조', '1단조', '2단조', '3단조']));
+    }
+    card.append(numberInput('기타 효율 (%)', 'other'));
+  }
+  showSum();
+  card.append(sum, warn);
+  return card;
+}
+
+// ===== 사이클 저장 =====
+const SAVED_KEY = storageKey('endfield_saved_cycles');
+let saved = [];         // [{ name, team, cycle, mode, gear: { 오퍼레이터 이름: 장비 입력 } }]
+let savedConfirm = '';  // 한 번 더 눌러야 하는 동작. 'save:이름' 또는 'delete:이름'
+let savedUndo = null;   // 불러오기 직전의 상태
+
+function loadSaved() {
+  try {
+    const list = JSON.parse(localStorage.getItem(SAVED_KEY));
+    saved = list.filter(x => x && typeof x.name === 'string' && Array.isArray(x.team) && Array.isArray(x.cycle));
+  } catch { saved = []; }
+  savedConfirm = '';
+  savedUndo = null;
+  renderSaved();
+}
+
+function storeSaved() {
+  try {
+    localStorage.setItem(SAVED_KEY, JSON.stringify(saved));
+    return true;
+  } catch { return false; }
+}
+
+// 지금 화면의 팀, 장비, 사이클을 복사한다
+const snapshot = name => structuredClone({
+  name, team, cycle, mode, gear: Object.fromEntries(team.filter(m => m.name).map(m => [m.name, myGearOf(m.name)])),
+});
+
+function restore(x) {
+  const copy = structuredClone(x);
+  mode = copy.mode === 2 ? 2 : 1;
+  const names = copy.team.map(m => m?.name).filter(Boolean);
+  if (copy.gear && typeof copy.gear === 'object') {
+    for (const n of names) if (Object.hasOwn(copy.gear, n)) myGear[n] = cleanGear(copy.gear[n]);
+  }
+  saveMyGear();
+  cleanTeam(copy.team, copy.cycle);
+  saveTeam();
+  renderTeam();
+  return names.filter(n => !team.some(m => m.name === n)); // 지금은 없는 오퍼레이터
+}
+
+const showSaveMessage = text => { document.getElementById('saveMessage').textContent = text; };
+
+function saveCycle() {
+  const name = document.getElementById('saveName').value.trim();
+  if (!team.some(m => m.name)) return showSaveMessage('먼저 팀을 편성하세요.');
+  if (!name) return showSaveMessage('저장할 이름을 적으세요.');
+  const i = saved.findIndex(x => x.name === name);
+  if (i >= 0 && savedConfirm !== 'save:' + name) {
+    savedConfirm = 'save:' + name;
+    renderSaved();
+    return showSaveMessage(`"${name}"이(가) 이미 있습니다. 저장을 한 번 더 누르면 덮어씁니다.`);
+  }
+  if (i >= 0) saved[i] = snapshot(name);
+  else saved.push(snapshot(name));
+  savedConfirm = '';
+  showSaveMessage(storeSaved() ? `"${name}"을(를) 저장했습니다.` : '이 브라우저에서는 저장이 막혀 있어 새로고침하면 사라집니다.');
+  renderSaved();
+}
+
+function renderSaved() {
+  document.getElementById('savedCount').textContent = saved.length ? `(${saved.length}개)` : '';
+  const rows = saved.map(x => {
+    const row = make('div', 'saved-row');
+    const info = make('div', '', x.name);
+    info.append(make('div', 'hint', `${x.team.map(m => m?.name).filter(Boolean).join(', ')} · 기술 ${x.cycle.length}개`));
+    const sure = savedConfirm === 'delete:' + x.name;
+    row.append(info, makeButton('불러오기', { saved: x.name, action: 'load' }, () => {
+      savedUndo = snapshot('');
+      savedConfirm = '';
+      const gone = restore(x);
+      document.getElementById('saveName').value = x.name;
+      showSaveMessage(`"${x.name}"을(를) 불러왔습니다.` + (gone.length ? ` 지금은 없는 오퍼레이터를 뺐습니다: ${gone.join(', ')}` : ''));
+      renderSaved();
+    }), makeButton(sure ? '한 번 더 누르면 삭제' : '삭제', { saved: x.name, action: 'delete' }, () => {
+      if (sure) {
+        saved = saved.filter(y => y !== x);
+        storeSaved();
+        showSaveMessage(`"${x.name}"을(를) 삭제했습니다.`);
+      }
+      savedConfirm = sure ? '' : 'delete:' + x.name;
+      renderSaved();
+    }));
+    return row;
+  });
+  if (savedUndo) rows.unshift(makeButton('불러오기 전으로 되돌리기', { action: 'undo' }, () => {
+    restore(savedUndo);
+    savedUndo = null;
+    showSaveMessage('불러오기 전으로 되돌렸습니다.');
+    renderSaved();
+  }));
+  document.getElementById('savedList').replaceChildren(...rows);
 }
 
 // ===== 모드 1: 장비 추천 =====
@@ -1462,7 +1406,7 @@ function recommendGear({ req, set, extra, maxForge }, gear = GEAR, sets = SETS) 
 }
 
 function gearSetting() {
-  const saved = Object.hasOwn(gearSettings, gearTarget) ? gearSettings[gearTarget] : {};
+  const saved = Object.hasOwn(gearSettings, gearTarget ?? '') ? gearSettings[gearTarget ?? ''] : {};
   const level = Math.trunc(num0(saved?.weaponLevel));
   return {
     set: Object.hasOwn(SETS, saved?.set) ? saved.set : '',
@@ -1484,7 +1428,7 @@ function loadGearSettings() {
 }
 
 function changeGearSetting(key, value) {
-  gearSettings[gearTarget] = { ...gearSetting(), [key]: value };
+  gearSettings[gearTarget ?? ''] = { ...gearSetting(), [key]: value };
   try {
     localStorage.setItem(GEAR_KEY, JSON.stringify(gearSettings));
   } catch { /* 저장이 막힌 브라우저에서는 새로고침 전까지만 유지된다 */ }
@@ -1492,9 +1436,9 @@ function changeGearSetting(key, value) {
   renderGearResult();
 }
 
-// 모드 0의 팀과 필요 궁충을 가져와 화면 전체를 그린다
+// 팀과 필요 궁충을 가져와 화면 전체를 그린다
 function renderGear() {
-  if (gearTarget !== '' && !team.some(m => m.name === gearTarget)) gearTarget = team.find(m => m.name)?.name ?? '';
+  if (gearTarget !== '' && !team.some(m => m.name === gearTarget)) gearTarget = team.find(m => m.name)?.name ?? null;
   showAllGear = false;
   drawGear();
 }
@@ -1503,12 +1447,12 @@ function drawGear() {
   const names = team.filter(m => m.name).map(m => m.name);
   document.getElementById('gearTargets').replaceChildren(...[...names, ''].map(name => {
     const b = makeButton(name || '직접 입력', { target: name }, () => { gearTarget = name; showAllGear = false; drawGear(); }, 'btn preset');
-    b.setAttribute('aria-pressed', name === gearTarget);
+    b.setAttribute('aria-pressed', name === (gearTarget ?? ''));
     return b;
   }));
   const s = gearSetting();
   document.getElementById('gearReqInput').value = s.req;
-  document.getElementById('gearReqField').classList.toggle('hidden', gearTarget !== '');
+  document.getElementById('gearReqField').classList.toggle('hidden', !!gearTarget);
   document.getElementById('gearSet').value = s.set;
   document.getElementById('gearWeaponType').value = s.weaponType;
   document.getElementById('gearWeaponLevel').value = s.weaponLevel;
@@ -1528,7 +1472,7 @@ function renderGearResult() {
   $('gearReq').textContent = req === null ? '계산 불가' : req.toFixed(2) + '%';
   $('gearMoreBtn').classList.add('hidden');
   if (req === null) {
-    $('gearSummary').textContent = '모드 0의 딜사이클에 이 오퍼레이터가 게이지를 회복할 기술을 넣어 주세요.';
+    $('gearSummary').textContent = '딜사이클에 이 오퍼레이터가 게이지를 회복할 기술을 넣어 주세요.';
     $('gearList').replaceChildren();
     return;
   }
@@ -1673,32 +1617,23 @@ function renderOpInfo() {
 
 // ===== 탭 전환 =====
 // [탭 버튼, 화면]
-const TABS = [['tab0', 'mode0'], ['tabGear', 'modeGear'], ['tabList', 'modeList'], ['tabOps', 'modeOps'], ['tab5', 'mode5']];
+const TABS = [['tab0', 'calc'], ['tabList', 'modeList'], ['tabOps', 'modeOps']];
 
 function switchTab(selected) {
   for (const [tab, view] of TABS) {
     document.getElementById(tab).classList.toggle('active', tab === selected);
     document.getElementById(view).classList.toggle('hidden', tab !== selected);
   }
-  // 오퍼레이터 입력 칸은 하나뿐이라, 모드 5를 열면 그쪽으로 옮긴다
-  document.getElementById(selected === 'tab5' ? 'mode5' : 'customSlot').prepend(document.getElementById('commonCard'));
-  if (selected === 'tabGear') renderGear();
 }
 
 // ===== 초기화 =====
-buildEquipUI();
 buildGearUI();
 buildOpInfoUI();
-getY1 = makeStepper('y1Up', 'y1Down', 'y1Val');
 for (const [tab] of TABS) document.getElementById(tab).addEventListener('click', () => switchTab(tab));
 document.getElementById('clearCycleBtn').addEventListener('click', () => { cycle = []; updateTeam(); });
-document.querySelectorAll('.preset').forEach(btn => {
-  btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
-});
-document.getElementById('saveNoteBtn').addEventListener('click', saveNote);
-document.getElementById('clearNotesBtn').addEventListener('click', clearNotes);
-renderNotes();
-for (const id of ['hInput', 'hReduce', 'other1', 'coefB', 'coefY']) {
+for (const m of [1, 2]) document.getElementById(`mode${m}Btn`).addEventListener('click', () => setMode(m));
+document.getElementById('saveCycleBtn').addEventListener('click', saveCycle);
+for (const id of ['hInput', 'hReduce', 'coefY']) {
   document.getElementById(id).addEventListener('input', recalc);
 }
 document.getElementById('addTermBtn').addEventListener('click', addTerm);
@@ -1708,8 +1643,10 @@ document.getElementById('opPresetSelect').addEventListener('change', function() 
   if (this.value) loadOpPreset(this.value);
 });
 updateOpPresetList();
-loadTeam();
 loadGearSettings();
+loadMyGear();
+loadTeam();
+loadSaved();
 renderGearList();
 recalc();
 
