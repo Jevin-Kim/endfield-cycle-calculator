@@ -483,6 +483,10 @@
     // 데이터 파일에 적은 확인필요가 화면에 쓰는 값으로 옮겨진다
     for (const [name, { 계산 }] of Object.entries(OPERATORS)) same(BUILTIN_PRESETS[name].unsure.join(), (계산.확인필요 ?? []).join());
   });
+  test('오퍼레이터 정보: 결(지혜)의 연계 쿨타임이 모두 채워져 있다', () => {
+    same(OPERATORS['결(지혜)'].연계스킬.수치.쿨타임.join(), '20초,20초,20초,20초,20초,14초,14초,14초,13초,13초,13초,12초');
+    same(JSON.stringify(OPERATORS).includes('"-초"'), false);
+  });
   test('오퍼레이터 정보: 관리자와 리노의 빠진 내용이 채워져 있다', () => {
     const admin = JSON.stringify(OPERATORS['관리자']);
     same(/(^|[ "])(을|를|이|과|와) |주고 합니다|포인트 합니다/.test(admin), false); // 앞말이 빠진 조사
