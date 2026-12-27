@@ -654,6 +654,9 @@
     if (word === '소모') return new RegExp(`${target}[^.]*소모`);
     if (word === '흡수') return new RegExp(`${target}[^.]*흡수`);
     if (['증폭', '취약'].includes(word)) return new RegExp(`${target}(?:, \\S+)? ${word}`);
+    if (word === '피해 면역') return target === '모든 피해' ? /(?:^|모든 |로 )피해(?:에|를) 면역/ : new RegExp(`${target} 피해에? 면역`);
+    if (word === '부착 면역') return new RegExp(`${target} 부착 상태.*면역`);
+    if (word === '받는 피해 감소' && target) return new RegExp(`받는 ${target} 피해 -`);
     return {
       '물리 이상 재부여': /해당 물리 이상 혹은 아츠 부착 상태를 부여/, 넘어뜨리기: /넘어뜨리/, '이동 불가': /움직일 수 없/,
       '공격력 증가': /공격력(?:을 증가| \+|을 \d+% 증가)/, '주는 피해 증가': /피해(?:가| 추가로)? (?:\+|증가)/, '받는 피해 증가': /받는 [^.]*(?:\+|증가)/, '받는 피해 감소': /받는 피해(?: -|가 -|가 \d+% 감소)/,
