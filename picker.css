@@ -183,3 +183,48 @@ dialog::backdrop { background: rgb(0 0 0 / 0.65); }
 .part[open] > summary::after { content: '접기'; }
 .part-head select { width: auto; }
 #opPotentials .op-stage:first-child { margin-top: 0; }
+
+/* 가이드 */
+.guide { padding: 20px 16px 28px; line-height: 1.7; word-break: keep-all; overflow-wrap: anywhere; }
+.guide section { max-width: 860px; margin: 0 auto; padding-top: 44px; scroll-margin-top: 0; }
+.guide h2 { font-size: 1.5rem; line-height: 1.35; margin: 0 0 14px; text-wrap: balance; }
+.guide h3 { font-size: 1.12rem; margin: 30px 0 8px; }
+.guide p { margin: 0 0 12px; max-width: 42em; }
+.guide ul, .guide ol { margin: 0 0 14px; padding-left: 1.3em; max-width: 42em; }
+.guide li { margin-bottom: 7px; }
+.guide li::marker { color: var(--accent); }
+.guide small { display: block; color: var(--muted); font-size: 0.82rem; }
+.guide .btn.main { width: 100%; margin-top: 6px; }
+.guide-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; max-width: 860px; margin: 0 auto; }
+.guide-nav a { color: var(--text); text-decoration: none; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 0.95rem; }
+.guide-nav a:hover, .guide-nav a:focus-visible { color: var(--accent); }
+.guide table { width: 100%; border-collapse: collapse; margin: 4px 0 14px; }
+.guide th { text-align: left; font-weight: 400; font-size: 0.85rem; color: var(--muted); }
+.guide th, .guide td { text-align: left; padding: 9px 8px 9px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+.guide th:last-child, .guide td:last-child { text-align: right; padding-right: 0; white-space: nowrap; }
+.refund { display: grid; grid-template-columns: 8.2em 1fr 3.4em; gap: 12px; align-items: center; margin: 6px 0 16px; font-size: 0.92rem; }
+.refund > b { text-align: right; }
+.refund .bar { height: 14px; border-radius: 3px; background: var(--card2); overflow: hidden; }
+.refund .bar i { display: block; height: 100%; background: var(--accent); }
+.guide .sigh { margin: 26px 0 0; font-size: 1.35rem; font-weight: 700; line-height: 1.5; color: var(--accent); }
+.guide dl { margin: 0; }
+.guide dt { color: var(--muted); padding-top: 12px; border-top: 1px solid var(--border); }
+.guide dd { margin: 2px 0 12px; }
+.shots { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+.shots figure { margin: 0; }
+.shots figcaption { margin-top: 8px; font-size: 0.86rem; color: var(--muted); }
+.shots figcaption b { display: block; color: var(--text); }
+.guide img { display: block; width: 100%; height: auto; border: 1px solid #56606b; border-radius: 10px; }
+.guide-step { padding-top: 6px; }
+.guide-step h3 { margin-top: 32px; }
+.guide .tip { padding-left: 12px; border-left: 3px solid var(--accent); font-size: 0.92rem; color: #c9cdd2; }
+@media (min-width: 900px) {
+  .guide { padding: 28px 32px 48px; }
+  .guide h2 { font-size: 1.8rem; }
+  .guide-nav { grid-template-columns: repeat(4, 1fr); }
+  .guide .btn.main { width: auto; padding-inline: 22px; }
+  .guide-step { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 40px; align-items: center; padding: 22px 0; border-bottom: 1px solid var(--border); }
+  .guide-step h3 { margin-top: 0; }
+  .guide-step.no-shot { grid-template-columns: 1fr; }
+  .shots { grid-template-columns: 360px 360px; gap: 32px; }
+}

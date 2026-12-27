@@ -673,6 +673,42 @@
     el('peek').close();
   });
 
+  // ===== 가이드 =====
+  const guide = () => text('modeGuide').replace(/\s+/g, ' ');
+  const says = t => same(guide().includes(t) ? t : `가이드에 없음: ${t}`, t);
+  test('가이드: 예시를 열면 본문에 적은 결과가 그대로 나온다', () => {
+    click('tabGuide');
+    click('guideExampleBtn');
+    same(el('calc').classList.contains('hidden'), false);
+    const listed = [...el('guide4').querySelectorAll('ol li > b:first-child')].map(e => e.textContent).join(' > ');
+    same(steps(), listed);
+    same(need(0), '44.72%');
+    same(el('teamResult').querySelector('[data-slot="0"]').textContent.includes('게이지 110 · 회복 72.5'), true);
+    says('게이지는 110인데 이 사이클로는 72.5만'); says('답은 44.72%');
+    const first = el('gearList').querySelector('.combo').textContent;
+    same(first.includes('45.00%') && first.includes('효율 장비 2개') && first.includes('보호 장갑') && first.includes('점화석'), true);
+    const short = pct => {
+      myGear['로시'] = { by: 'total', total: pct };
+      return teamGauges(getOpPresets()).find(g => g.name === '로시').short;
+    };
+    same(short(130).toFixed(2), '10.67'); says('10.67 모자랍니다');
+    same(short(145), 0);
+  });
+  test('가이드: 본문의 수치가 데이터와 같다', () => {
+    const h = n => OPERATORS[n].계산.궁극기게이지;
+    says(`진천우는 ${h('진천우')}, 레바테인은 ${h('레바테인')}`);
+    same([Math.min(...documented().map(h)), Math.max(...documented().map(h))].join(), [h('진천우'), h('레바테인')].join());
+    const parts = ['방어구', '장갑', '부품'].map(p => Object.values(GEAR).filter(g => g.부위 === p));
+    says(parts.map((l, i) => `${['방어구', '장갑', '부품'][i]} ${Math.max(...l.map(g => g.궁충?.[3] ?? 0))}%`).join(', '));
+    const [a, b, c] = parts.map(l => l.length);
+    says(`방어구 ${a}개, 장갑 ${b}개, 부품 ${c}개`);
+    says(`약 ${Math.round(a * b * c * (c + 1) / 2 / 10000).toLocaleString('en-US')}만 가지`);
+    says(`오퍼레이터 ${documented().length}명`); says(`장비 ${Object.keys(GEAR).length}개`);
+    same(OPERATORS['질베르타'].계산.팀궁충.궁극기충전효율 + OPERATORS['질베르타'].계산.팀궁충.직군.slice().sort().join(), 7 + '가드,서포터,캐스터');
+    same(OPERATORS['카치르'].계산.배틀소모 / 100 * DEFAULTS.배틀회복, 4.55);
+    same(OPERATORS['이본'].계산.연계회복, 20);
+  });
+
   // ===== 길게 누르기 =====
   const rightClick = e => e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
   test('길게 누르기: 팀 선택창에서 해시태그가 나오고, 사람은 바뀌지 않는다', () => {
