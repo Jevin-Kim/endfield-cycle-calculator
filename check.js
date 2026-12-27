@@ -470,10 +470,24 @@
     same(need(1), '669.23%');
   });
   test('모드 0: 확인이 필요한 값이 있으면 알려준다', () => {
-    pick(0, '리노');
-    same(text('skillButtons').includes('확인 필요:'), true);
     pick(0, '탕탕');
     same(text('skillButtons').includes('확인 필요:'), false);
+    const preset = BUILTIN_PRESETS['탕탕'];
+    try {
+      preset.unsure = ['점검용 문장'];
+      renderTeam();
+      same(text('skillButtons').includes('확인 필요: 점검용 문장'), true);
+    } finally {
+      preset.unsure = [];
+    }
+    // 데이터 파일에 적은 확인필요가 화면에 쓰는 값으로 옮겨진다
+    for (const [name, { 계산 }] of Object.entries(OPERATORS)) same(BUILTIN_PRESETS[name].unsure.join(), (계산.확인필요 ?? []).join());
+  });
+  test('오퍼레이터 정보: 관리자와 리노의 빠진 내용이 채워져 있다', () => {
+    const admin = JSON.stringify(OPERATORS['관리자']);
+    same(/(^|[ "])(을|를|이|과|와) |주고 합니다|포인트 합니다/.test(admin), false); // 앞말이 빠진 조사
+    same(admin.split('오리지늄 결정').length - 1 >= 9, true);
+    same(OPERATORS['리노'].궁극기.수치['클라이맥스 불균형치'], '20');
   });
   test('모드 0: 잠재 단계와 소모한 와류 수를 다시 불러온다', () => {
     pick(0, '탕탕');
