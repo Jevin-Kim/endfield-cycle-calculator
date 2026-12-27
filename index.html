@@ -1139,16 +1139,21 @@ function stepTerms(op, skill) {
   return (op.terms || []).filter(t => !t.trigger || t.trigger === SKILL_LABEL[skill]);
 }
 
+// 결(지혜)와 결(의지)처럼 괄호만 다른 기본 오퍼레이터는 같은 사람이다
+const person = name => Object.hasOwn(OPERATORS, name) ? name.replace(/\(.*\)$/, '') : name;
+
 const clampPct = v => Math.min(Math.max(Number(v) || 0, 0), 100);
 
 // 저장된 값이나 프리셋이 바뀌어 쓸 수 없게 된 내용을 걸러낸다
 function cleanTeam(rawTeam, rawCycle) {
   const ops = getOpPresets();
   const names = new Set();
+  const people = new Set();
   team = Array.from({ length: TEAM_SIZE }, (_, i) => {
     const m = rawTeam[i];
-    if (!m || !Object.hasOwn(ops, m.name) || names.has(m.name)) return { name: '', reduce: 0, potential: 0 };
+    if (!m || !Object.hasOwn(ops, m.name) || people.has(person(m.name))) return { name: '', reduce: 0, potential: 0 };
     names.add(m.name);
+    people.add(person(m.name));
     return { name: m.name, reduce: clampPct(m.reduce), potential: Math.min(Math.max(Math.trunc(m.potential) || 0, 0), MAX_POTENTIAL) };
   });
   const resolved = teamOps(team, ops);
@@ -1220,7 +1225,7 @@ function renderTeamSlots(ops) {
     select.setAttribute('aria-label', `${i + 1}번 오퍼레이터`);
     select.append(new Option('— 비어 있음 —', ''));
     for (const name of Object.keys(ops)) {
-      if (name === m.name || !team.some(o => o.name === name)) select.append(new Option(name, name));
+      if (team.every((o, j) => j === i || person(o.name) !== person(name))) select.append(new Option(name, name));
     }
     select.value = m.name;
     select.addEventListener('change', () => {

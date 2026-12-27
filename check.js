@@ -238,10 +238,29 @@
     stepButton(0, 'w').click();
     same(need(1), '1237.79%'); // 100 / 7.475
   });
+  test('모드 0: 결(의지)는 배틀스킬에 반환이 없다', () => {
+    withBase('결(의지)', 1);
+    use(0, 'battle');
+    same(stepButton(0, 'w'), null);
+    same(need(1), '1438.46%'); // 100 / 6.5
+    potential(0, 4);
+    same(need(0), '1207.69%'); // 85 / 6.5
+  });
+  test('모드 0: 결(지혜)와 결(의지)는 한 팀에 함께 넣을 수 없다', () => {
+    const names = slot => [...el('teamSlots').querySelector(`select[data-slot="${slot}"]`).options].map(o => o.value);
+    pick(0, '결(지혜)');
+    same(names(0).includes('결(의지)'), true); // 같은 칸에서는 바꿀 수 있다
+    same(names(1).includes('결(의지)'), false);
+    localStorage.setItem(TEAM_KEY, JSON.stringify({ team: [{ name: '결(지혜)' }, { name: '결(의지)' }], cycle: [] }));
+    loadTeam();
+    same(team.map(m => m.name).join(), '결(지혜),,,');
+  });
   test('모드 0: 미미노의 배틀스킬은 한 번에 실제로 50을 쓴다', () => {
     withBase('미미노');
     use(0, 'battle', 'battle');
     same(need(1), '1438.46%'); // 100 / 6.5
+    potential(0, 4);
+    same(need(0), '1700.00%'); // 117 / 6.5
   });
   test('모드 0: 스노우샤인은 항상 30을 반환하고 반격하면 궁극기 게이지를 얻는다', () => {
     withBase('스노우샤인');
@@ -451,7 +470,7 @@
     same(need(1), '669.23%');
   });
   test('모드 0: 확인이 필요한 값이 있으면 알려준다', () => {
-    pick(0, '미미노');
+    pick(0, '리노');
     same(text('skillButtons').includes('확인 필요:'), true);
     pick(0, '탕탕');
     same(text('skillButtons').includes('확인 필요:'), false);
@@ -594,12 +613,12 @@
   });
   const documented = () => [...el('opInfoSelect').options].map(o => o.value);
   test('오퍼레이터 정보: 스킬 4개, 재능, 잠재능력 5단계가 모두 나온다', () => {
-    same(documented().join(), '결(지혜),관리자,로시,리노,명하,미미노,사,스노우샤인,아델리아,아비웨나,아케쿠리,아크라이트,안탈,알레쉬,에스텔라,엠버,여풍,울프가드,자이히,진천우,질베르타,카뮤,카치르,케르,티프로스,판,펠리카,포그라니치니크,푸치나,플루라이트,라스트 라이트,레바테인,미브,이본,장방이,탕탕');
+    same(documented().join(), '결(의지),결(지혜),관리자,로시,리노,명하,미미노,사,스노우샤인,아델리아,아비웨나,아케쿠리,아크라이트,안탈,알레쉬,에스텔라,엠버,여풍,울프가드,자이히,진천우,질베르타,카뮤,카치르,케르,티프로스,판,펠리카,포그라니치니크,푸치나,플루라이트,라스트 라이트,레바테인,미브,이본,장방이,탕탕');
     for (const name of documented()) {
       choose('opInfoSelect', name);
       const shown = text('opInfo');
       const { 일반공격, 배틀스킬, 연계스킬, 궁극기, 재능, 잠재능력 } = OPERATORS[name];
-      if (name !== '미미노') same(잠재능력.length, 5); // 미미노는 문서에 잠재능력이 비어 있다
+      same(잠재능력.length, 5);
       const all = [일반공격, 배틀스킬, 연계스킬, 궁극기, ...재능, ...(잠재능력 ?? [])];
       same(all.filter(x => ![x.이름, ...(x.설명 ?? Object.values(x.단계).flat())].every(t => shown.includes(t))).map(x => x.이름).join(), '');
     }

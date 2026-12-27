@@ -55,6 +55,7 @@ const OPERATORS = {};
 
 const OPERATOR_FILES = [
   '기본',
+  '결(의지)',
   '결(지혜)',
   '관리자',
   '로시',
