@@ -444,18 +444,18 @@ function operatorProblems(name, op) {
 
   checkKeys(op, ['정보', '계산', ...SKILL_SECTIONS.map(([key]) => key), '재능', '잠재능력']);
   if (!op.계산) { bad('계산 항목이 빠졌습니다'); return problems; }
-  checkKeys(op.계산, ['궁극기게이지', '연계회복', '배틀소모', '특수효과', '팀효과', '팀궁충', '확인필요', ...POTENTIAL_KEYS]);
+  checkKeys(op.계산, ['궁극기게이지', '연계회복', '배틀소모', '배틀회복', '특수효과', '팀효과', '팀궁충', '안내', '확인필요', ...POTENTIAL_KEYS]);
   if (op.계산.궁극기게이지 === undefined) bad('궁극기게이지 값이 빠졌습니다');
-  checkNumbers(op.계산, ['궁극기게이지', '연계회복', '배틀소모']);
-  checkPotentials(op.계산, ['궁극기게이지감소']);
+  checkNumbers(op.계산, ['궁극기게이지', '연계회복', '배틀소모', '배틀회복']);
+  checkPotentials(op.계산, ['궁극기게이지감소', '연계회복', '배틀소모']);
 
   const effects = op.계산.특수효과 ?? [];
   if (!Array.isArray(effects)) { bad('특수효과는 [ ] 안에 적어야 합니다'); return problems; }
   if (effects.length > TERM_NAMES.length) bad(`특수효과는 ${TERM_NAMES.length}개까지만 넣을 수 있습니다`);
   for (const e of effects) {
-    const values = ['최대', ...EFFECT_VALUES];
+    const values = ['최대', '첫회복', ...EFFECT_VALUES];
     checkKeys(e, ['이름', '발동', '설명', ...values, ...POTENTIAL_KEYS]);
-    checkNumbers(e, e.최대 === NO_LIMIT ? EFFECT_VALUES : values);
+    checkNumbers(e, values.filter(k => !(k === '최대' && e.최대 === NO_LIMIT)));
     checkPotentials(e, values);
     if (!e.이름) bad('특수효과의 이름이 빠졌습니다');
     if (!['배틀스킬', '연계스킬', EVENT].includes(e.발동)) bad(`특수효과의 발동은 '배틀스킬', '연계스킬', '${EVENT}' 중 하나여야 합니다`);
@@ -477,7 +477,7 @@ function operatorProblems(name, op) {
     if (!boost.이름 || boost.궁극기충전효율 === undefined) bad('팀궁충의 이름과 궁극기충전효율을 적어야 합니다');
     if (!isTexts(boost.직군) || !boost.직군.every(x => CLASSES.includes(x))) bad(`팀궁충의 직군은 ${CLASSES.join(', ')} 중에서 [ ] 안에 적어야 합니다`);
   }
-  if (op.계산.확인필요 && !isTexts(op.계산.확인필요)) bad('확인필요는 [ ] 안에 따옴표로 감싼 글자로 적어야 합니다');
+  for (const k of ['안내', '확인필요']) if (op.계산[k] && !isTexts(op.계산[k])) bad(`${k}는 [ ] 안에 따옴표로 감싼 글자로 적어야 합니다`);
   if (op.정보 && !ELEMENTS.includes(op.정보.속성)) bad(`정보의 속성은 ${ELEMENTS.join(', ')} 중 하나여야 합니다`);
 
   if (op.정보?.직군 !== undefined && !CLASSES.includes(op.정보.직군)) bad(`정보의 직군은 ${CLASSES.join(', ')} 중 하나여야 합니다`);
@@ -522,6 +522,7 @@ function showDataError(lines) {
 
 const TERM_NAMES = 'wxyz'; // 추가 회복 항의 이름
 const NO_LIMIT = '제한없음'; // 특수효과의 최대에 숫자 대신 적는 말
+const MAX_COUNT_BUTTONS = 4; // 이보다 많이 겹치는 효과는 개수를 −/+로 고른다
 const EFFECT_VALUES = ['스킬게이지반환', '스킬게이지추가소모', '궁극기회복'];
 const EVENT = '기타'; // 본인의 스킬과 따로 발동하는 특수효과의 발동
 const CLASSES = ['가드', '캐스터', '서포터', '뱅가드', '디펜더', '스트라이커'];
@@ -555,6 +556,7 @@ for (const name of OPERATOR_FILES) {
   const byLevel = (obj, convert) => POTENTIAL_KEYS.map(k => obj[k] ? convert(obj[k]) : {});
   const effect = e => ({
     ...(e.궁극기회복 !== undefined && { coef: e.궁극기회복 }),
+    ...(e.첫회복 !== undefined && { base: e.첫회복 }),
     ...(e.스킬게이지반환 !== undefined && { refund: e.스킬게이지반환 }),
     ...(e.스킬게이지추가소모 !== undefined && { cost: e.스킬게이지추가소모 }),
     ...(e.최대 !== undefined && { max: e.최대 === NO_LIMIT ? Infinity : e.최대 }),
@@ -562,7 +564,8 @@ for (const name of OPERATOR_FILES) {
   BUILTIN_PRESETS[name] = {
     h: calc.궁극기게이지,
     hReduce: 0,
-    coefB: DEFAULTS.배틀회복,
+    coefB: calc.배틀회복 ?? DEFAULTS.배틀회복,
+    battleGet: calc.배틀회복 ?? DEFAULTS.배틀회복, // 팀의 배틀스킬로 얻는 회복 (커스텀 오퍼레이터는 없으면 기본값)
     coefY: calc.연계회복 ?? DEFAULTS.연계회복,
     battleCost: calc.배틀소모 ?? DEFAULTS.배틀소모,
     terms: (calc.특수효과 ?? []).map((e, i) => ({
@@ -580,9 +583,14 @@ for (const name of OPERATOR_FILES) {
     teamBoosts: (calc.팀궁충 ? [calc.팀궁충] : []).map(e => ({
       label: e.이름, memo: e.설명 ?? '', jobs: e.직군, pct: e.궁극기충전효율, byLevel: byLevel(e, p => ({ pct: p.궁극기충전효율 })),
     })),
+    guide: calc.안내 ?? [],
     unsure: calc.확인필요 ?? [],
     // 잠재능력을 정리한 오퍼레이터는 돌파 감소를 직접 입력하는 대신 잠재 단계를 고른다
-    ...(OPERATORS[name].잠재능력 && { byLevel: byLevel(calc, p => ({ hReduce: p.궁극기게이지감소 })) }),
+    ...(OPERATORS[name].잠재능력 && { byLevel: byLevel(calc, p => ({
+      ...(p.궁극기게이지감소 !== undefined && { hReduce: p.궁극기게이지감소 }),
+      ...(p.연계회복 !== undefined && { coefY: p.연계회복 }),
+      ...(p.배틀소모 !== undefined && { battleCost: p.배틀소모 }),
+    })) }),
   };
 }
 problems.push(
@@ -1096,21 +1104,24 @@ const countTerm = (step, term) => step.terms.filter(n => n === term.name).length
 function calcTeam(members, steps, presets) {
   const ops = teamOps(members, presets);
   // 배틀스킬은 실제로 쓴 스킬게이지(소모량 + 추가 소모량 - 반환량)만큼 팀 전원을 채운다
-  const battleGain = s => {
+  const battleUse = s => {
     const op = ops[s.name];
     const refund = op.terms.reduce((sum, t) => sum + countTerm(s, t) * ((t.refund || 0) - (t.cost || 0)), 0);
-    return DEFAULTS.배틀회복 * Math.max(0, (op.battleCost ?? DEFAULTS.배틀소모) - refund) / 100;
+    return Math.max(0, (op.battleCost ?? DEFAULTS.배틀소모) - refund) / 100;
   };
   return members.map(m => {
     const op = ops[m.name];
     const reduce = op.byLevel ? op.hReduce : m.reduce;
     const r = { name: m.name, h: op.h * (1 - (reduce || 0) / 100), battle: 0, combo: 0, special: 0, usesUlt: false };
     for (const s of steps) {
-      if (s.skill === 'battle') r.battle += battleGain(s);
+      if (s.skill === 'battle') r.battle += (op.battleGet ?? DEFAULTS.배틀회복) * battleUse(s);
       if (s.name !== m.name) continue;
       if (s.skill === 'ult') { r.usesUlt = true; break; }
       if (s.skill === 'combo') r.combo += op.coefY;
-      for (const t of op.terms) r.special += countTerm(s, t) * t.coef;
+      for (const t of op.terms) {
+        const n = countTerm(s, t);
+        if (n) r.special += (t.base || 0) + n * t.coef;
+      }
     }
     r.total = r.battle + r.combo + r.special;
     // 팀원의 재능으로 받는 궁충을 뺀, 본인의 무기와 장비로 채울 궁충
@@ -1267,6 +1278,7 @@ function renderSkillButtons(ops) {
       row.append(make('div', 'hint', `${termEffect(t)}: ${t.memo || '조건 설명 없음'}`));
     }
     for (const b of ops[m.name].boosts) row.append(make('div', 'hint', `${b.label} 궁충 +${b.pct}%: ${b.memo}`));
+    for (const g of ops[m.name].guide || []) row.append(make('div', 'hint', g));
     for (const u of ops[m.name].unsure || []) row.append(make('div', 'hint unsure', '확인 필요: ' + u));
     rows.push(row);
   });
@@ -1281,6 +1293,7 @@ function termEffect(t) {
   if (t.refund) texts.push(`${t.label}${each} 스킬게이지 ${t.refund} 반환`);
   if (t.cost) texts.push(`${t.label}${each} 스킬게이지 ${t.cost} 추가 소모`);
   if (t.coef || !(t.refund || t.cost)) texts.push(t.max > 1 || t.trigger === EVENT ? `${t.label}${each} 추가 +${t.coef}` : `추가 +${t.coef}`);
+  if (t.base) texts.push(`하나라도 있으면 +${t.base} 더`);
   return texts.join(', ');
 }
 
@@ -1300,11 +1313,12 @@ function renderCycle(ops) {
       if (t.max > 1) { // 여러 번 겹치는 효과는 개수를 고른다
         const group = make('span', 'step-count');
         group.append(make('span', 'hint', t.label));
-        if (t.max === Infinity) {
+        if (t.max > MAX_COUNT_BUTTONS) {
           const n = countTerm(s, t);
           const less = makeButton('−', { action: t.name + '-' }, setCount(Math.max(0, n - 1)), 'btn step-btn');
           const more = makeButton('+', { action: t.name + '+' }, setCount(n + 1), 'btn step-btn');
           less.disabled = n === 0;
+          more.disabled = n >= t.max;
           less.setAttribute('aria-label', `${t.label} 줄이기`);
           more.setAttribute('aria-label', `${t.label} 늘리기`);
           group.append(less, make('span', 'step-total', n), more);

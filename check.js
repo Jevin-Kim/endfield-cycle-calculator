@@ -323,6 +323,71 @@
     potential(0, 2);
     same(need(1), '1823.08%'); // 100 / 5.2
   });
+  // 아래 다섯 가지도 나무위키 해설의 계산 예다
+  const count = (i, name, n) => { for (let k = 0; k < n; k++) stepButton(i, name + '+').click(); };
+  test('모드 0: 라스트 라이트는 자신의 스킬로만 회복한다', () => {
+    withBase('라스트 라이트');
+    use(1, 'battle');
+    same(need(0), '계산 불가'); // 팀원의 배틀스킬로는 차지 않는다
+    use(0, 'battle', 'battle', 'battle', 'battle', 'combo', 'combo');
+    for (const i of [1, 2, 3, 4]) stepButton(i, 'w').click();
+    for (const i of [5, 6]) stepButton(i, 'x3').click();
+    same(need(0), '2.56%'); // 문서: 배틀 4번, 3스택 연계 2번이면 아주 조금 모자란다. 240 / 234
+    potential(0, 5);
+    same(need(1), '327.35%'); // 100 / (6.5 + 4 × 4.225)
+  });
+  test('모드 0: 플루라이트의 필요 궁충이 문서의 라스트 라이트 조합과 같다', () => {
+    pick(0, '플루라이트');
+    pick(1, '라스트 라이트');
+    pick(2, '자이히');
+    potential(0, 4);
+    use(1, 'battle', 'battle', 'battle', 'battle');
+    use(2, 'battle', 'battle');
+    use(0, 'combo');
+    same(need(0), '118.45%'); // 문서: 219%
+  });
+  test('모드 0: 레바테인의 필요 궁충이 문서의 계산 예와 같다', () => {
+    withBase('레바테인');
+    use(0, 'battle', 'combo');
+    stepButton(0, 'w').click();
+    use(1, 'battle', 'battle');
+    same(need(0), '107.61%'); // 문서: 207.7%
+    potential(0, 1);
+    same(need(1), '449.45%'); // 100 / (13 + 5.2). 강화 배틀스킬이 20을 반환
+    stepButton(1, 'x2').click(); // 3명 이상 명중
+    same(need(0), '95.82%'); // 300 / (100 + 35 + 18.2)
+  });
+  test('모드 0: 미브의 필요 궁충이 문서의 계산 예와 같다', () => {
+    withBase('미브');
+    use(0, 'battle', 'battle', 'battle', 'battle', 'combo', 'combo');
+    use(1, 'battle', 'battle', 'battle', 'battle', 'battle');
+    same(need(0), '22.14%'); // 문서: 2연계 7배스 122.2%. 미브의 배틀스킬 한 단계는 50
+  });
+  test('모드 0: 이본의 필요 궁충이 문서의 계산 예와 같다', () => {
+    withBase('이본');
+    use(0, 'battle', 'battle', 'combo', 'combo');
+    use(1, 'battle', 'battle');
+    stepButton(0, 'w2').click();
+    stepButton(1, 'w1').click();
+    same(need(0), '25.00%'); // 문서: 2부착+1부착, 2연계, 아군 2회 = 176pt, 125%
+    potential(0, 1);
+    same(need(0), '6.80%'); // 연계스킬마다 15 더. 220 / 206
+  });
+  test('모드 0: 장방이의 필요 궁충이 문서의 계산 예와 같다', () => {
+    withBase('장방이');
+    use(0, 'battle', 'battle', 'battle');
+    for (const i of [0, 1, 2]) count(i, 'w', 9);
+    same(stepButton(0, 'w+').disabled, true); // 청뢰검은 9자루까지
+    same(need(0), '32.23%'); // 문서: 9자루 3연사 181.5pt, 132.3%
+    for (let k = 0; k < 6; k++) stepButton(0, 'w-').click();
+    for (let k = 0; k < 3; k++) stepButton(1, 'w-').click();
+    stepButton(2, 'w-').click();
+    use(1, 'battle', 'battle', 'battle');
+    use(0, 'combo', 'combo');
+    stepButton(6, 'y1').click();
+    stepButton(7, 'y1').click();
+    same(need(0), '32.60%'); // 문서: 3-6-8 빌드 132.6%
+  });
   test('모드 0: 티프로스는 소모한 자연 부착마다 회복한다', () => {
     withBase('티프로스');
     use(0, 'battle');
@@ -529,7 +594,7 @@
   });
   const documented = () => [...el('opInfoSelect').options].map(o => o.value);
   test('오퍼레이터 정보: 스킬 4개, 재능, 잠재능력 5단계가 모두 나온다', () => {
-    same(documented().join(), '결(지혜),관리자,로시,리노,명하,미미노,사,스노우샤인,아델리아,아비웨나,아케쿠리,아크라이트,안탈,알레쉬,에스텔라,엠버,여풍,울프가드,자이히,진천우,질베르타,카뮤,카치르,케르,티프로스,판,펠리카,포그라니치니크,푸치나,플루라이트,탕탕');
+    same(documented().join(), '결(지혜),관리자,로시,리노,명하,미미노,사,스노우샤인,아델리아,아비웨나,아케쿠리,아크라이트,안탈,알레쉬,에스텔라,엠버,여풍,울프가드,자이히,진천우,질베르타,카뮤,카치르,케르,티프로스,판,펠리카,포그라니치니크,푸치나,플루라이트,라스트 라이트,레바테인,미브,이본,장방이,탕탕');
     for (const name of documented()) {
       choose('opInfoSelect', name);
       const shown = text('opInfo');
@@ -543,8 +608,10 @@
     for (const name of documented()) {
       const { 계산, 배틀스킬, 궁극기 } = OPERATORS[name];
       same(궁극기.표기[0].split(': ')[1], String(계산.궁극기게이지));
-      const always = { 미미노: 50, 스노우샤인: 30, 카치르: 30, 푸치나: 20 }[name] ?? 0; // 쓸 때마다 항상 반환되는 양
-      same(배틀스킬.표기[0], `스킬 게이지 소모: ${(계산.배틀소모 ?? DEFAULTS.배틀소모) + always}`);
+      const always = { 미미노: 50, 스노우샤인: 30, 카치르: 30, 푸치나: 20, '라스트 라이트': 30 }[name] ?? 0; // 쓸 때마다 항상 반환되는 양
+      // 미브는 단계마다 실제로 쓰는 양이 50이다 (1단계는 100을 쓰고 50을 돌려받는다)
+      if (name === '미브') same(배틀스킬.표기[0], '스킬 게이지 소모: 100(1단계), 50(2, 3단계)');
+      else same(배틀스킬.표기[0], `스킬 게이지 소모: ${(계산.배틀소모 ?? DEFAULTS.배틀소모) + always}`);
       const combo = OPERATORS[name].연계스킬.수치['획득하는 궁극기 에너지'];
       if (combo) same(String(계산.연계회복 ?? DEFAULTS.연계회복), combo);
     }

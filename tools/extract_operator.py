@@ -116,7 +116,7 @@ with pdfplumber.open(sys.argv[1]) as pdf:
             next_page = t.bbox[1] < 40 and head and skill and len(t.rows[0].cells) == len(head)
             if first == ['레벨'] or (next_page and (first and first[0].isdigit() or not skill['값'])):
                 levels.append(t)
-            elif t.bbox[0] < 32 and len(t.rows) == 2 and t.bbox[3] - t.bbox[1] < 60:  # 레벨과 무관한 수치표
+            elif t.bbox[0] < 32 and len(t.rows) == 2 and t.bbox[3] - t.bbox[1] < 75:  # 레벨과 무관한 수치표
                 levels.append(t)
         items = [(t.bbox[1], 0, t) for t in levels]
         outside = [c for c in page.chars if not any(inside([c], t.bbox) for t in levels)]
@@ -169,9 +169,14 @@ with pdfplumber.open(sys.argv[1]) as pdf:
                     skill['표기'] += re.split(r' (?=쿨타임)', it)
                 elif 35 < x < 70 and not skill['값']:
                     skill['설명'].append(it)
+                elif 35 < x < 70 and skill['값']:  # 표 아래의 목록으로 된 해설
+                    skipped.append(it)
                 else:
                     stop(f'정체를 모르는 글 (x={x:.0f}) {it}')
             elif section.startswith('3.3.'):
+                if 35 < x < 37:  # 목록으로 된 해설
+                    skipped.append(it)
+                    continue
                 if 88 < x < 93 and it in KINDS:
                     talent, stage = {'이름': None, '종류': it, '단계': {}}, None
                 elif talent and talent['이름'] is None:
