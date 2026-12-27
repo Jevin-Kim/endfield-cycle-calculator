@@ -342,6 +342,7 @@
       <div>
         <div class="card">
           <div class="profile" id="opProfile"></div>
+          <div class="hashtags" id="opTags"></div>
           <div class="info-tools">
             <button class="btn main change" id="opFindBtn">다른 오퍼레이터 찾기</button>
             <select id="opInfoLevel" aria-label="스킬 레벨"></select>
@@ -406,7 +407,7 @@ function operatorProblems(name, op) {
   };
   const isTexts = v => Array.isArray(v) && v.length > 0 && v.every(t => typeof t === 'string');
 
-  checkKeys(op, ['정보', '계산', ...SKILL_SECTIONS.map(([key]) => key), '재능', '잠재능력']);
+  checkKeys(op, ['정보', '태그', '계산', ...SKILL_SECTIONS.map(([key]) => key), '재능', '잠재능력']);
   if (!op.계산) { bad('계산 항목이 빠졌습니다'); return problems; }
   checkKeys(op.계산, ['궁극기게이지', '연계회복', '배틀소모', '배틀회복', '특수효과', '팀효과', '팀궁충', '안내', '확인필요', ...POTENTIAL_KEYS]);
   if (op.계산.궁극기게이지 === undefined) bad('궁극기게이지 값이 빠졌습니다');
@@ -445,6 +446,14 @@ function operatorProblems(name, op) {
   if (op.정보 && !ELEMENTS.includes(op.정보.속성)) bad(`정보의 속성은 ${ELEMENTS.join(', ')} 중 하나여야 합니다`);
 
   if (op.정보?.직군 !== undefined && !CLASSES.includes(op.정보.직군)) bad(`정보의 직군은 ${CLASSES.join(', ')} 중 하나여야 합니다`);
+
+  for (const [kind, list] of Object.entries(op.태그 ?? {})) {
+    if (!TAG_KINDS[kind] || !isTexts(list)) { bad(`태그의 ${kind}은(는) ${Object.keys(TAG_KINDS).join(', ')} 중 하나로, [ ] 안에 적어야 합니다`); continue; }
+    for (const tag of list) {
+      const [, word, target] = tag.match(/^(?:자신 )?([^()]+)(?:\((.+)\))?$/) ?? [];
+      if (!TAG_KINDS[kind].말.includes(word) || (target && !TAG_TARGETS.includes(target))) bad(`태그의 ${kind}에 적은 "${tag}"은(는) TAG_KINDS에 없는 말입니다`);
+    }
+  }
 
   for (const [key] of SKILL_SECTIONS) {
     const skill = op[key];
@@ -1570,7 +1579,7 @@ function buildOpInfoUI() {
 
 function showOp(name) {
   infoName = name;
-  if (sheet.open) closeSheet();
+  if (sheet.open) { query = ''; closeSheet(); } // 왼쪽 목록은 거르지 않은 채로 다시 그린다
   renderOpList();
   renderOpInfo();
   const page = document.getElementById('modeOps');
@@ -1611,6 +1620,7 @@ function renderOpInfo() {
     h('div', { className: 'tags' }, [['등급', info.등급], ['속성', info.속성], ['직군', info.직군], ['무기', info.무기],
       ['주 능력치', info.주요능력치], ['부 능력치', info.보조능력치], ['게이지', op.계산.궁극기게이지]]
       .filter(([, v]) => v).map(([k, v]) => h('span', {}, h('span', {}, k + ' '), h('b', {}, String(v)))))));
+  document.getElementById('opTags').replaceChildren(...tagRows(infoName, tag => { query = '#' + tag; opInfoSheet(); }));
 
   const cards = [];
   if (op.계산.확인필요) {

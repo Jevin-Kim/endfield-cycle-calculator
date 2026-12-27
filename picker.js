@@ -6,7 +6,7 @@ const SINGLE = '단일 장비'; // 세트가 없는 장비를 묶는 이름
 const STATS = ['힘', '민첩', '지능', '의지', '주요 능력치', '보조 능력치'];
 let groupBy = '속성'; // 오퍼레이터 목록을 묶는 기준. '속성' 또는 '직군'
 let only = '';        // 나머지 기준으로 거르기
-let query = '';       // 오퍼레이터 이름 찾기
+let query = '';       // 오퍼레이터 이름이나 태그 찾기
 let gearQuery = '';   // 세트나 장비 이름 찾기
 let pickForge = 0;    // 장비를 고를 때의 단조
 let ultOnly = false;  // 궁충 장비가 있는 세트만 보기
@@ -40,6 +40,25 @@ const face = name => h('span', { className: 'face', style: elementColor(infoOf(n
 const seg = (items, now, on) => h('div', { className: 'seg' }, items.map(([v, t]) => h('button', { 'aria-pressed': v === now, on: () => on(v) }, t)));
 const chips = (items, now, on) => h('div', { className: 'chips' }, items.map(([v, t]) => h('button', { className: 'chip', 'aria-pressed': v === now, on: () => on(v) }, t)));
 
+// ===== 해시태그 =====
+const tagsIn = (name, kind) => (infoOf(name) && OPERATORS[name].태그?.[kind] || []).map(t => t + (TAG_KINDS[kind].붙임 ?? ''));
+const TAG_ELEMENT = { 연소: '열기', 동결: '냉기', 감전: '전기', 부식: '자연' };
+const tagElement = tag => TAG_ELEMENT[tag] || ELEMENTS.find(e => tag.includes(e));
+// 종류마다 한 줄. 태그를 누르면 onTag를 부른다
+const tagRows = (name, onTag) => Object.keys(TAG_KINDS).filter(kind => tagsIn(name, kind).length).map(kind => h('div', { className: 'tag-row' },
+  h('span', { className: 'tag-kind' }, TAG_KINDS[kind].제목),
+  h('div', { className: 'pills' }, tagsIn(name, kind).map(t => h('button', {
+    className: 'hashtag', style: elementColor(tagElement(t)), 'aria-label': `${t} 태그가 있는 오퍼레이터 찾기`, on: () => onTag(t) }, '#' + t)))));
+// 이름이나 태그로 찾기. 이름과 헷갈리지 않게 태그는 두 글자부터, 또는 #을 붙였을 때 찾는다
+function matchOp(name, text) {
+  const word = text.trim().replace(/^#\s*/, '');
+  const byTag = text.trim().startsWith('#');
+  if (!word) return true;
+  if (!byTag && name.includes(word)) return true;
+  const tag = TAG_ALIASES[word] ?? word;
+  return (byTag || word.length > 1) && Object.keys(TAG_KINDS).some(kind => tagsIn(name, kind).some(t => t.includes(tag)));
+}
+
 // ===== 선택창 =====
 const sheet = document.getElementById('sheet');
 const openSheet = () => { if (!sheet.open) sheet.showModal(); };
@@ -72,7 +91,7 @@ function opCatalog({ names, onPick, badge = () => '', current = '' }, redraw) {
 
   const body = h('div');
   const draw = () => {
-    const match = n => n.includes(query.trim());
+    const match = n => matchOp(n, query);
     const found = known.filter(match);
     const custom = only ? [] : others.filter(match);
     const shown = found.filter(n => !only || infoOf(n)[other] === only);
@@ -86,7 +105,7 @@ function opCatalog({ names, onPick, badge = () => '', current = '' }, redraw) {
       group('커스텀', custom, () => '') || '');
   };
   draw();
-  const search = h('input', { type: 'search', placeholder: '이름으로 찾기', value: query, 'aria-label': '이름으로 찾기' });
+  const search = h('input', { type: 'search', placeholder: '이름이나 #태그로 찾기', value: query, 'aria-label': '이름이나 태그로 찾기' });
   search.addEventListener('input', () => { query = search.value; draw(); });
   return h('div', {}, h('div', { className: 'op-tools' }, search,
     h('div', { className: 'by' }, seg([['속성', '속성별'], ['직군', '직군별']], groupBy, v => { groupBy = v; only = ''; redraw(); })),

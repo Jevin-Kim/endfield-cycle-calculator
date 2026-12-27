@@ -125,6 +125,13 @@ dialog::backdrop { background: rgb(0 0 0 / 0.65); }
 .tags { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.85rem; }
 .tags span span { color: var(--muted); }
 .tags b { font-weight: 600; }
+.hashtags { margin-top: 12px; display: grid; gap: 8px; }
+.hashtags:empty { display: none; }
+.tag-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; align-items: baseline; }
+.tag-kind { color: var(--muted); font-size: 0.82rem; }
+.hashtags .pills { gap: 6px; }
+.hashtag { min-height: 32px; padding: 3px 9px; border-radius: 6px; border: 1px solid #3c444d; background: none; color: var(--el, var(--text)); font: inherit; font-size: 0.88rem; font-weight: 600; cursor: pointer; }
+.hashtag:hover, .hashtag:focus-visible { border-color: currentColor; }
 .info-tools { display: flex; gap: 8px; margin-top: 12px; }
 .info-tools > * { flex: 1; min-width: 0; }
 .info-list { display: none; }

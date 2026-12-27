@@ -645,6 +645,66 @@
     same(배틀스킬.수치['와류마다 스킬 게이지 반환'], String(계산.특수효과[0].스킬게이지반환));
   });
 
+  // ===== 해시태그 =====
+  // 태그마다 원문(스킬과 재능의 가장 높은 단계. 잠재능력은 빼고)에 있어야 하는 말
+  const evidence = (kind, tag) => {
+    const [, word, target] = tag.replace(/^자신 /, '').match(/^([^()]+)(?:\((.+)\))?$/);
+    if (kind === '피해') return new RegExp(`${tag}(?:, \\S+)? 피해`);
+    if (kind === '아츠부착') return tag === '모든 원소' ? /아츠 부착(?: 상태)?(?:과|를|을) |해당 물리 이상 혹은 아츠 부착/ : new RegExp(`${tag} 부착`);
+    if (word === '소모') return new RegExp(`${target}[^.]*소모`);
+    if (word === '흡수') return new RegExp(`${target}[^.]*흡수`);
+    if (['증폭', '취약'].includes(word)) return new RegExp(`${target}(?:, \\S+)? ${word}`);
+    return {
+      '물리 이상 재부여': /해당 물리 이상 혹은 아츠 부착 상태를 부여/, 넘어뜨리기: /넘어뜨리/, '이동 불가': /움직일 수 없/,
+      '공격력 증가': /공격력(?:을 증가| \+|을 \d+% 증가)/, '주는 피해 증가': /피해(?:가| 추가로)? (?:\+|증가)/, '받는 피해 증가': /받는 [^.]*(?:\+|증가)/, '받는 피해 감소': /받는 피해(?: -|가 -|가 \d+% 감소)/,
+      '치명타 증가': /치명타 (?:확률|피해)[^.]*(?:증가|\+)/, '저항 무시': /저항 \d+포인트를 무시/, '오리지늄 아츠 강도 증가': /오리지늄 아츠 강도 \+/,
+      '궁극기 충전 효율 증가': /궁극기 충전 효율 \+/, '받는 치유량 증가': /받는 치유량 보너스 \+/,
+      '스킬 게이지 회복': /스킬 게이지[^.]*회복/, '스킬 게이지 반환': /반환/, '궁극기 에너지 추가 획득': /궁극기 에너지[^.]*(?:획득|회복)|궁극기 에너지 획득/,
+      'HP 회복': /생명력.*회복|치유/, '적 끌어당기기': /끌어(?:당|들|오)/, '자연 폭발': /강제[^.]*자연 폭발|자연 폭발을 강제/,
+      '연계 쿨타임 감소': /연계 스킬 남은 쿨타임 -/, '기력 회복 속도 증가': /기력 회복 속도/,
+    }[word] ?? new RegExp(word);
+  };
+  test('해시태그: 37명 모두 피해 유형이 있고, 태그마다 원문에 근거가 있다', () => {
+    const wrong = [];
+    for (const name of documented()) {
+      const op = OPERATORS[name];
+      if (!op.태그?.피해.includes(op.정보.속성)) wrong.push(`${name} 피해`);
+      const skills = [op.배틀스킬, op.연계스킬, op.궁극기].flatMap(s => s.설명).concat(op.재능.flatMap(t => Object.values(t.단계).at(-1)));
+      const lines = { 피해: skills.concat(op.일반공격.설명) };
+      for (const [kind, tags] of Object.entries(op.태그)) for (const tag of tags) {
+        if (name === '로시' && tag === '궁극기 에너지 추가 획득') continue; // 문서에 없지만 사용자가 확인한 값
+        if (!(lines[kind] ?? skills).some(t => evidence(kind, tag).test(t))) wrong.push(`${name} ${tag}`);
+      }
+    }
+    same(wrong.join(), '');
+  });
+  test('해시태그: 정해 두지 않은 말이나 종류를 적으면 알려준다', () => {
+    const problems = 태그 => operatorProblems('가', { 태그, 계산: { 궁극기게이지: 100 } }).length;
+    same(problems({ 효과: ['취약(물리)', '자신 증폭(아츠)', '허약'] }), 0);
+    same(problems({ 효과: ['쇠약'] }), 1);
+    same(problems({ 효과: ['취약(불)'] }), 1);
+    same(problems({ 버프: ['취약(물리)'] }), 1);
+  });
+  test('해시태그: 정보 화면의 태그를 누르면 같은 태그의 오퍼레이터만 나온다', () => {
+    click('tabOps');
+    showOp('자이히');
+    const tag = t => [...el('opTags').querySelectorAll('button')].find(b => b.textContent === t);
+    tag('#증폭(아츠)').click();
+    same([...el('sheet').querySelectorAll('.groups .op')].map(e => e.dataset.name).sort().join(), ['결(지혜)', '자이히'].sort().join());
+    tile('결(지혜)').click();
+    same(text('opProfile').includes('결(지혜)'), true);
+    same(documented().length, 37);
+    same(Boolean(tag('#자신 증폭(아츠)')), true);
+  });
+  test('해시태그: 이름 찾기에 태그가 섞이지 않고, 다른 이름으로도 찾는다', () => {
+    const find = q => documented().filter(n => matchOp(n, q)).join();
+    same(find('결'), ['결(의지)', '결(지혜)'].sort().join());
+    same(find('빙결'), find('#동결'));
+    same(find('#빙결'), ['스노우샤인', '알레쉬', '이본'].sort().join());
+    same(find('쇠약'), ['카뮤', '카치르'].sort().join());
+    same(find('').split(',').length, 37);
+  });
+
   // ===== 모드 1: 장비 추천 =====
   // 계산 점검용 가짜 장비 (data/gear.js를 고쳐도 결과가 바뀌지 않게)
   const testSets = { '가': { 효과: [] }, '나': { 궁충: 10, 효과: [] } };
