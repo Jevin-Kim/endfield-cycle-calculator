@@ -13,10 +13,12 @@
   const termNames = () => [...document.querySelectorAll('.term-label')].map(e => e.textContent).join(' ');
   const removeTerm = name => document.querySelector(`.term-del[data-name="${name}"]`).click();
   // 칸 번호는 0부터, 기술은 battle / combo / ult
+  const tile = name => el('sheet').querySelector(`.op[data-name="${name}"]`);
   const pick = (slot, name) => {
-    const e = el('teamSlots').querySelector(`select[data-slot="${slot}"]`);
-    e.value = name;
-    e.dispatchEvent(new Event('change'));
+    if (team[slot].name === name) return;
+    el('teamSlots').querySelector(`[data-pick="${slot}"]`).click();
+    tile(name || team[slot].name).click(); // 고른 사람을 다시 누르면 빠진다
+    if (el('sheet').open) el('sheet').close();
   };
   const skillButton = (slot, skill) => el('skillButtons').querySelector(`[data-slot="${slot}"][data-skill="${skill}"]`);
   const use = (slot, ...skills) => skills.forEach(skill => skillButton(slot, skill).click());
@@ -31,6 +33,10 @@
     choose('opPresetSelect', '기본');
     for (let i = 0; i < 4; i++) pick(i, '');
     for (const key of [OP_PRESET_KEY, MY_GEAR_KEY, SAVED_KEY]) localStorage.removeItem(key); // 점검 전용 저장 공간
+    if (el('sheet').open) el('sheet').close();
+    pickForge = 0;
+    listSet = '';
+    for (const id of ['listPart', 'listOption']) choose(id, '');
     loadMyGear();
     loadSaved();
     input('saveName', '');
@@ -233,10 +239,9 @@
     same(need(0), '1207.69%'); // 85 / 6.5
   });
   test('계산기: 결(지혜)와 결(의지)는 한 팀에 함께 넣을 수 없다', () => {
-    const names = slot => [...el('teamSlots').querySelector(`select[data-slot="${slot}"]`).options].map(o => o.value);
     pick(0, '결(지혜)');
-    same(names(0).includes('결(의지)'), true); // 같은 칸에서는 바꿀 수 있다
-    same(names(1).includes('결(의지)'), false);
+    pick(1, '결(의지)');
+    same(team.map(m => m.name).join(), '결(의지),,,'); // 같은 사람이라 자리를 바꾼다
     localStorage.setItem(TEAM_KEY, JSON.stringify({ team: [{ name: '결(지혜)' }, { name: '결(의지)' }], cycle: [] }));
     loadTeam();
     same(team.map(m => m.name).join(), '결(지혜),,,');
@@ -523,7 +528,8 @@
   });
   test('계산기: 같은 오퍼레이터를 두 칸에 넣을 수 없다', () => {
     pick(0, '로시');
-    same([...el('teamSlots').querySelector('select[data-slot="1"]').options].some(o => o.value === '로시'), false);
+    pick(1, '로시'); // 이미 있는 사람을 누르면 빠진다
+    same(team.map(m => m.name).join(), ',,,');
   });
   test('계산기: 팀과 사이클을 다시 불러온다', () => {
     pick(0, '로시');
@@ -549,7 +555,7 @@
     input('hInput', h);
     click('saveOpBtn');
   };
-  const teamNames = () => [...el('teamSlots').querySelector('select[data-slot="0"]').options].map(o => o.value);
+  const teamNames = () => { teamSheet(0); const names = [...el('sheet').querySelectorAll('.op[data-name]')].map(e => e.dataset.name); el('sheet').close(); return names; };
   test('커스텀: 저장하면 팀에 넣어 계산할 수 있다', () => {
     input('coefY', 25);
     saveCustom('점검용', 50);
@@ -601,18 +607,21 @@
     .find(e => e.children[0].textContent === label).children[1].textContent;
   test('오퍼레이터 정보: 고른 스킬 레벨의 수치를 보여준다', () => {
     click('tabOps');
-    choose('opInfoSelect', '탕탕');
+    el('opFindBtn').click();
+    tile('탕탕').click();
+    same(el('sheet').open, false);
+    same(text('opProfile').includes('탕탕'), true);
     choose('opInfoLevel', '1');
     same(infoValue('사격 피해 배율'), '80%');
     choose('opInfoLevel', '12');
     same(infoValue('사격 피해 배율'), '180%');
     same(infoValue('와류마다 스킬 게이지 반환'), '20');
   });
-  const documented = () => [...el('opInfoSelect').options].map(o => o.value);
+  const documented = () => [...el('opInfoList').querySelectorAll('.groups .op')].map(e => e.dataset.name).sort();
   test('오퍼레이터 정보: 스킬 4개, 재능, 잠재능력 5단계가 모두 나온다', () => {
-    same(documented().join(), '결(의지),결(지혜),관리자,로시,리노,명하,미미노,사,스노우샤인,아델리아,아비웨나,아케쿠리,아크라이트,안탈,알레쉬,에스텔라,엠버,여풍,울프가드,자이히,진천우,질베르타,카뮤,카치르,케르,티프로스,판,펠리카,포그라니치니크,푸치나,플루라이트,라스트 라이트,레바테인,미브,이본,장방이,탕탕');
+    same(documented().join(), '결(의지),결(지혜),관리자,로시,리노,명하,미미노,사,스노우샤인,아델리아,아비웨나,아케쿠리,아크라이트,안탈,알레쉬,에스텔라,엠버,여풍,울프가드,자이히,진천우,질베르타,카뮤,카치르,케르,티프로스,판,펠리카,포그라니치니크,푸치나,플루라이트,라스트 라이트,레바테인,미브,이본,장방이,탕탕'.split(',').sort().join());
     for (const name of documented()) {
-      choose('opInfoSelect', name);
+      showOp(name);
       const shown = text('opInfo');
       const { 일반공격, 배틀스킬, 연계스킬, 궁극기, 재능, 잠재능력 } = OPERATORS[name];
       same(잠재능력.length, 5);
@@ -705,6 +714,30 @@
     same(max, 67); // 13 + 27 + 27
     same(describe(list[0]), '자유, 자유, 단일 부품 A/단일 부품 B 3, 자유');
   });
+  test('장비 추천: 주·부 능력치가 맞는 장비를 먼저 추천한다', () => {
+    const op = { 주요능력치: '힘', 보조능력치: '의지' };
+    const g = (부위, 옵션, 궁충) => ({ 부위, 레벨: 70, 옵션, ...(궁충 && { 궁충: Array(4).fill(궁충) }) });
+    const gear = {
+      '안 맞는 옷': g('방어구', ['지능 +87'], 10),
+      '부만 맞는 장갑': g('장갑', ['의지 +65'], 11),
+      '둘 다 맞는 부품': g('부품', ['의지 +32', '힘 +21'], 12),
+      '주가 높은 부품': g('부품', ['힘 +32', '의지 +21'], 12),
+      '힘 옷': g('방어구', ['힘 +87', '의지 +58']),
+      '힘 장갑': g('장갑', ['주요 능력치 +55', '보조 능력치 +37']),
+    };
+    const best = o => recommendGear({ req: 10, set: '', extra: 0, maxForge: 0, ...o }, gear, {}).list.map(describe);
+    same(best({ op })[0], '자유, 자유, 주가 높은 부품/둘 다 맞는 부품 0, 자유');
+    same(best({ op })[1], '자유, 부만 맞는 장갑 0, 자유, 자유');
+    same(best({})[0], '안 맞는 옷 0, 자유, 자유, 자유'); // 능력치를 모르면 예전 순서
+    // 효율 장비 개수가 먼저다
+    same(recommendGear({ req: 20, set: '', extra: 0, maxForge: 0, op }, gear, {}).list[0].slots.filter(s => s.value).length, 2);
+  });
+  test('장비 추천 화면: 고른 오퍼레이터에게 맞는 장비가 먼저 나온다', () => {
+    pick(0, '로시'); // 주 민첩, 부 지능
+    use(0, 'battle', 'battle', 'battle', 'battle', 'battle', 'battle', 'battle', 'battle', 'combo', 'combo', 'combo', 'combo');
+    const fits = [...el('gearList').querySelectorAll('.combo')].map(c => c.querySelector('.pill.fit') !== null);
+    same(fits[0], true);
+  });
   test('장비 추천 화면: 딜사이클의 필요 궁충을 가져온다', () => {
     pick(0, '로시');
     use(0, 'battle', 'battle', 'combo', 'battle', 'battle', 'battle', 'battle');
@@ -764,15 +797,27 @@
     same(el('gearList').querySelector('.big').textContent, '56.00%');
   });
   test('장비 목록: 세트, 부위, 옵션으로 거른다', () => {
-    choose('listSet', '청파');
+    renderGearList();
+    el('gearCards').querySelector('[data-set="청파"]').click();
+    same(el('gearCards').querySelectorAll('.gear').length, gearIn('청파').length);
     choose('listPart', '장갑');
     choose('listOption', '궁극기 충전 효율');
-    same([...document.querySelectorAll('#gearCards .slot-name')].map(e => e.textContent).join(), '청파 보호 장갑');
+    same([...document.querySelectorAll('#gearCards .gear')].map(e => e.dataset.gear).join(), '청파 보호 장갑');
   });
 
   // ===== 모드 2: 장비 먼저 =====
   const mine = (slot, action) => el('myGear').querySelector(`[data-slot="${slot}"][data-field="${action}"]`);
   const setMine = (slot, field, v, event = 'change') => { const e = mine(slot, field); e.value = v; e.dispatchEvent(new Event(event)); };
+  // 장비를 화면에서 고른다. 단조를 정하지 않으면 0단조
+  const wear = (slot, field, name, forge = 0) => {
+    mine(slot, field).click();
+    const back = el('sheet').querySelector('.back');
+    if (back) back.click();
+    el('sheet').querySelector(`[data-set="${GEAR[name].세트 || SINGLE}"]`).click();
+    el('sheet').querySelectorAll('.gear-pane .seg button')[forge].click();
+    el('sheet').querySelector(`[data-gear="${name}"]`).click();
+    el('sheet').close();
+  };
   const total = (slot, v) => setMine(slot, 'total', v, 'input');
   const gauge = slot => el('skillButtons').querySelector(`[data-gauge="${slot}"]`).textContent;
   const verdict = slot => el('gaugeResult').querySelector(`[data-slot="${slot}"]`).textContent;
@@ -879,8 +924,7 @@
     click('mode2Btn');
     use(0, 'combo', 'combo');
     mine(0, 'by-slots').click();
-    setMine(0, 'glove', '청파 보호 장갑');
-    setMine(0, 'gloveLevel', '3');
+    wear(0, 'glove', '청파 보호 장갑', 3);
     setMine(0, 'weapon', '대');
     setMine(0, 'weaponLevel', '8');
     setMine(0, 'other', 7, 'input');
@@ -892,10 +936,10 @@
     pick(0, '기본');
     click('mode2Btn');
     mine(0, 'by-slots').click();
-    setMine(0, 'top', '통합 실전 훈련 흉갑');
-    setMine(0, 'glove', '통합 실전 훈련 장갑');
+    wear(0, 'top', '통합 실전 훈련 흉갑');
+    wear(0, 'glove', '통합 실전 훈련 장갑');
     same(gearPct(myGearOf('기본')), 0);
-    setMine(0, 'part1', '통합 실전 훈련 정글도');
+    wear(0, 'part1', '통합 실전 훈련 정글도');
     same(gearPct(myGearOf('기본')), 10);
   });
   test('모드 2: 장비를 오퍼레이터마다 기억하고 깨진 저장값은 버린다', () => {
@@ -913,6 +957,35 @@
       loadMyGear();
       same(gearPct(myGearOf('로시')), 0);
     }
+  });
+
+  test('선택창: 네 명을 이어서 고르면 창이 닫힌다', () => {
+    el('teamSlots').querySelector('[data-pick="0"]').click();
+    for (const name of ['로시', '질베르타', '미브', '관리자']) {
+      same(el('sheet').open, true);
+      tile(name).click();
+    }
+    same(el('sheet').open, false);
+    same(team.map(m => m.name).join(), '로시,질베르타,미브,관리자');
+  });
+  test('선택창: 장비를 고르면 0단조로 들어가고 다음 부위로 넘어간다', () => {
+    pick(0, '로시');
+    click('mode2Btn');
+    mine(0, 'by-slots').click();
+    mine(0, 'top').click();
+    const box = el('sheet');
+    box.querySelector('[data-set="청파"]').click();
+    box.querySelector('[data-gear="청파 중갑"]').click();
+    same(JSON.stringify(myGearOf('로시').top), '{"name":"청파 중갑","level":0}');
+    box.querySelector('[data-gear="청파 보호 장갑"]').click(); // 장갑 칸으로 넘어와 있다
+    same(gearPct(myGearOf('로시')), GEAR['청파 중갑'].궁충[0] + GEAR['청파 보호 장갑'].궁충[0]);
+    box.close();
+    mine(0, 'top').click();
+    box.querySelectorAll('.gear-pane .seg button')[2].click(); // 고른 칸에서 단조를 바꾸면 그 장비가 바뀐다
+    same(myGearOf('로시').top.level, 2);
+    box.querySelector('[data-gear="청파 중갑"]').click();
+    same(myGearOf('로시').top.name, '');
+    box.close();
   });
 
   // ===== 사이클 저장 =====

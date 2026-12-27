@@ -180,7 +180,7 @@ const h = (tag, props = {}, ...kids) => {
 };
 const color = el => `--el: var(--${el})`;
 const face = name => {
-  const img = h('img', { alt: '', src: FACES ? FACES[person(name)] : `초상화/${encodeURIComponent(person(name))}.webp` });
+  const img = h('img', { alt: '', src: FACES ? FACES[person(name)] : `../그림/오퍼레이터/${encodeURIComponent(person(name))}.webp` });
   img.addEventListener('error', () => img.remove()); // 그림이 없으면 이름 첫 글자가 보인다
   return h('span', { className: 'face', style: color(opOf(name).속성) }, h('i', {}, name[0]), img);
 };
